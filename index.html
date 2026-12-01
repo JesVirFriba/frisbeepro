@@ -3267,7 +3267,8 @@ const THROW_SESSIONS={
       {id:'e1',name:'Supersarja 1A+B+C Rysty',totalSets:3,rpe:'low',detail:'Yhdeltä polvelta / yhdeltä jalalta / polviltaan · 9/sarja'},
       {id:'e2',name:'Supersarja 1A+B+C Fore',totalSets:3,rpe:'low',detail:'Yhdeltä jalalta / polviltaan 45° / etujalka edessä · 9/sarja'},
       {id:'e3',name:'Nopeusheitot BH+FH',totalSets:3,rpe:'high',detail:'Yhdellä + kahdella askeleella · 4/sarja'},
-      {id:'e4',name:'Luisteluhyppy taakse + heitto',totalSets:3,rpe:'med',detail:'BH ja FH vuorotellen · 4/sarja'}
+      {id:'e4',name:'Luisteluhyppy taakse + heitto',totalSets:3,rpe:'med',detail:'BH ja FH vuorotellen · 4/sarja'},
+      {id:'e13',name:'FH rannesnap lähietäisyydeltä',totalSets:3,rpe:'low',detail:'5–8 m verkkoon/seinää kohti, 8/sarja · kyynärpää menee edellä, ranne napsahtaa vasta aivan lopussa · seuraa Smart Discistä FH:n advance ratio (pyöriminen suhteessa nopeuteen), tavoite: nousee omasta lähtötasosta'}
     ]},
     {id:'t2',name:'Tekniikka 2 – Rysty + Fore',exercises:[
       {id:'e5',name:'Supersarja A+B+C+D Rysty',totalSets:6,rpe:'low',detail:'Polviltaan / kaksi hyppyä / yhdeltä polvelta / askelkyykky · 8/sarja'},
@@ -3285,6 +3286,17 @@ const THROW_SESSIONS={
     ]}
   ]
 };
+// Kertakokeet (Tekniikka-sivun alaosassa): kukin tehdään kerran, tulos kirjataan muistiinpanoon. from = aikaisin ehdotettu päivä.
+const THROW_EXPERIMENTS=[
+  {id:'b1',from:'2026-12-07',name:'Kyynärpää-koe (FH)',
+   what:'Selvittää, muuttaako kyynärpään asento FH:n hyzeria ja wobblea.',
+   how:['8 FH-heittoa vuorotellen: parittomat kyynärpää lähellä kylkeä, parilliset kyynärpää hieman ulospäin (ei jyrkästi).','Sama teho (noin 80 %), sama kiekko, sama paikka. Älä muuta mitään muuta.','Smart Disc päällä: laske kummankin tavan keskiarvo hyzerille ja wobblelle.'],
+   rec:'Kirjaa: kumpi antoi pienemmän wobblen ja hyzerin lähemmäs 12–15°. Tulos ratkaisee, kokeillaanko jatkossa.'},
+  {id:'b2',from:'2026-12-14',name:'Askel teippiin (BH)',
+   what:'Testaa, parantaako 55–60 % pituudesta (104–114 cm) oleva askel BH:n nopeutta tai wobblea. Mittauksen mukaan askeleesi on nyt 80–93 cm.',
+   how:['Teippaa lattiaan kaksi merkkiä 104 ja 114 cm päähän etujalan kohdalta (kengät jalassa). Etujalan on määrä laskeutua merkkien väliin.','Merkki: "paina jalka lattiaan" laskeutuessa, älä ajattele käsiä.','3 × 4 BH-heittoa teippiaskeleella ja 3 × 4 normaalilla askeleella vuorotellen, noin 80 % teholla.','Kuvaa sivusta 240 fps: molemmat jalat kuvassa ja 1 m lattiamerkki.'],
+   rec:'Kirjaa: keskinopeus ja wobble kummallakin tavalla sekä tuntuiko teippiaskel luontevalta.'}
+];
 const THROW_WK1_4_MULT={1:1,2:1.15,3:1.3,4:1.45}; // Vastaa Merelän oikean ohjelman n. 15-45% volyymikasvua Vk1-4
 for(let w=2;w<=4;w++)THROW_SESSIONS[w]=THROW_SESSIONS[1].map(s=>({...s,id:s.id+'w'+w,exercises:s.exercises.map(e=>({...e,id:e.id+'w'+w,totalSets:Math.round(e.totalSets*THROW_WK1_4_MULT[w])}))}));
 for(let w=5;w<=8;w++){
@@ -3305,7 +3317,8 @@ for(let w=5;w<=8;w++){
     {id:'t1mw'+w,name:'Tekniikka 1 ylläpito',exercises:[
       {id:'tm1w'+w,name:'Polviltaan BH+FH',totalSets:2,rpe:'low',detail:'10 heittoa'},
       {id:'tm2w'+w,name:'Yhdeltä jalalta BH+FH',totalSets:2,rpe:'low',detail:'8 heittoa'},
-      {id:'tm3w'+w,name:'Kahdella askeleella BH+FH',totalSets:(w<=6?3:4),rpe:'med',detail:'6 heittoa'}
+      {id:'tm3w'+w,name:'Kahdella askeleella BH+FH',totalSets:(w<=6?3:4),rpe:'med',detail:'6 heittoa'},
+      {id:'tm4w'+w,name:'FH rannesnap lähietäisyydeltä',totalSets:2,rpe:'low',detail:'5–8 m, 8/sarja · kyynärpää edellä, ranne napsahtaa lopussa'}
     ]}
   ];
 }
@@ -3558,6 +3571,18 @@ function renderThrow(){
     h+=`<textarea style="width:100%;min-height:50px;font-size:12px;padding:7px;border:1px solid var(--border);border-radius:var(--rs);background:var(--bg);color:var(--text);resize:none;margin-top:6px;font-family:inherit" placeholder="Muistiinpanot..." id="thn_${sess.id}" onchange="set('${nk}',this.value)">${get(nk)||''}<\/textarea>
     <\/div><\/div>`;
   });
+  if(!isNopeus){
+    const tdx=pageDate();
+    h+=`<div class="sect">🧪 Tekniikkakokeet (kerran)</div>`;
+    THROW_EXPERIMENTS.forEach(function(x){
+      const doneX=get('thx_done_'+x.id), noteX=get('thx_note_'+x.id)||'';
+      const early=!doneX&&tdx<x.from;
+      h+=`<div class="str-card"><div class="str-head" onclick="toggleCard('thx_${x.id}')"><div style="flex:1"><div style="font-size:13px;font-weight:600">${x.name}</div><div style="font-size:11px;color:var(--t2)">${doneX?'Tehty '+doneX:(early?'Ehdotus: aikaisintaan '+fiDate(x.from):'Tee yhdessä Tekniikka-sessiossa')}</div></div>${doneX?'<span class="badge" style="background:var(--gl);color:var(--gd)">✓ Tehty</span>':''}<span style="color:var(--t3);font-size:12px">${get('card_thx_'+x.id)===true?'▾':'▸'}</span></div>
+      <div class="str-body${get('card_thx_'+x.id)===true?' open':''}"><div class="ex-detail" style="margin-bottom:6px">${x.what}</div><ul style="margin:0 0 8px 18px;padding:0;font-size:12px;line-height:1.5">${x.how.map(function(t){return '<li>'+t+'</li>';}).join('')}</ul><div class="ex-detail" style="margin-bottom:6px">${x.rec}</div>
+      <textarea style="width:100%;min-height:50px;font-size:12px;padding:7px;border:1px solid var(--border);border-radius:var(--rs);background:var(--bg);color:var(--text);resize:none;font-family:inherit" placeholder="Tulokset..." onchange="set('thx_note_${x.id}',this.value)">${noteX.replace(/</g,'&lt;')}</textarea>
+      <button class="btn btn-out btn-sm" style="width:100%;margin-top:8px" onclick="set('thx_done_${x.id}',${doneX?'null':`'${tdx}'`});renderThrow()">${doneX?'Peru merkintä':'Merkitse tehdyksi'}</button></div></div>`;
+    });
+  }
   h+='<div class="page-spacer"></div>';
   const throwToday2=pageDate();
   const throwDone2=getDone(throwToday2);
@@ -4703,7 +4728,7 @@ function renderTesti(){
   });
   h+=`<div id="tput-c1" style="font-size:12px;color:var(--t2);margin-top:2px"></div><div id="tput-c2" style="font-size:12px;color:var(--t2)"></div><div style="font-size:11px;color:var(--t3);margin-top:6px">Kirjaa kustakin sarjasta montako 10:stä upposi. Kolme sarjaa antaa luotettavamman tuloksen kuin yksi. Sama etäisyysjärjestys 4 → 8 → 12 → 14 m joka testikerralla.</div></div>`;
   // 2+3 Nopeus: 5 heittoa / olosuhde
-  h+=`<div class="card card-p" style="margin-bottom:10px"><div style="font-size:13px;font-weight:700;margin-bottom:2px">2. Lämmittely + 3. Heittonopeus (km/h)</div><div style="font-size:11px;color:var(--t3);margin-bottom:10px">Level 2 -lämmittely ensin. 5 heittoa/osio, 5 min tauko jokaisen 5 heiton jälkeen. Kirjaa jokaisen heiton nopeus (1–5), keskiarvo ja paras heitto lasketaan automaattisesti.</div>`;
+  h+=`<div class="card card-p" style="margin-bottom:10px"><div style="font-size:13px;font-weight:700;margin-bottom:2px">2. Lämmittely + 3. Heittonopeus (km/h)</div><div style="font-size:11px;color:var(--t3);margin-bottom:10px">Level 2 -lämmittely ensin. 5 heittoa/osio, 5 min tauko jokaisen 5 heiton jälkeen. Kirjaa jokaisen heiton nopeus (1–5), keskiarvo ja paras heitto lasketaan automaattisesti. Kaikki heitot RPE 10, kengät jalassa. Jos jaksat: kuvaa sivusta 240 fps jalat kuvassa ja 1 m lattiamerkki (tekniikka-analyysiä varten).</div>`;
   TESTI_COND.forEach(function(cd){
     h+=`<div style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><div style="font-size:12px;font-weight:700">${cd[1]}</div><div id="tavg-${cd[0]}" style="font-size:11px;color:var(--t2)"></div></div>`;
     ['bh','fh'].forEach(function(side){
