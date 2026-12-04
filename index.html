@@ -3295,7 +3295,19 @@ const THROW_EXPERIMENTS=[
   {id:'b2',from:'2026-12-14',name:'Askel teippiin (BH)',
    what:'Testaa, parantaako 55–60 % pituudesta (104–114 cm) oleva askel BH:n nopeutta tai wobblea. Mittauksen mukaan askeleesi on nyt 80–93 cm.',
    how:['Teippaa lattiaan kaksi merkkiä 104 ja 114 cm päähän etujalan kohdalta (kengät jalassa). Etujalan on määrä laskeutua merkkien väliin.','Merkki: "paina jalka lattiaan" laskeutuessa, älä ajattele käsiä.','3 × 4 BH-heittoa teippiaskeleella ja 3 × 4 normaalilla askeleella vuorotellen, noin 80 % teholla.','Kuvaa sivusta 240 fps: molemmat jalat kuvassa ja 1 m lattiamerkki.'],
-   rec:'Kirjaa: keskinopeus ja wobble kummallakin tavalla sekä tuntuiko teippiaskel luontevalta.'}
+   rec:'Kirjaa: keskinopeus ja wobble kummallakin tavalla sekä tuntuiko teippiaskel luontevalta.'},
+  {id:'f1',from:'2026-12-08',name:'Painonsiirto ensin (FH)',
+   what:'Testin 4.12. videoissa paino jää takajalalle ja käsi lähtee liikkeelle ennen lantiota. Harjoite opettaa siirtämään painon etujalalle ennen kättä.',
+   how:['Ilman kiekkoa leveästä FH-asennosta: työnnä takajalalla lattiaa kohti kohdetta, anna lantion lähteä ensin ja käden seurata. 10 toistoa.','Sama kiekolla 5–8 m verkkoon tai seinää kohti: 2 × 8 heittoa, RPE 3–4.','Vihje (ulkoinen): "työnnä lattiaa takajalalla kohti kohdetta". Älä ajattele kättä.','Kuvaa yksi heitto per sarja 240 fps edestä tai sivusta, koko keho kuvassa.'],
+   rec:'Kirjaa: tuntuiko heitto kevyemmältä ja tuliko kiekko tasaisempana. Smart Discistä FH:n hyzer ja wobble. Vertailu 4.12. maksimiteholla paikaltaan: hyzer 16,7° ja wobble 10,2°. Voit toistaa harjoitetta, kirjaa muistiinpanoon.'},
+  {id:'f2',from:'2026-12-12',name:'Lyhyempi asento (FH)',
+   what:'Videoissa FH-asento on leveä ja seisova heti laskeutumisen jälkeen, ja vauhdilla heitto on hitaampi kuin paikaltaan. Kokeillaan 55–60 % pituudesta (104–114 cm) olevaa askelta (Leppilahti: 55 ± 7 %).',
+   how:['Teippaa lattiaan kaksi merkkiä 104 ja 114 cm päähän takajalan lähtöpaikasta (kengät jalassa). Etujalan on määrä laskeutua merkkien väliin.','2 × 6 FH-heittoa kevyellä vauhdilla (RPE 4–5) teippiaskeleella ja 2 × 6 normaalilla asennolla vuorotellen.','Kuvaa sivusta 240 fps: koko keho ja 1 m lattiamerkki.'],
+   rec:'Kirjaa: keskinopeus ja wobble kummallakin tavalla sekä tuntuiko lyhyempi asento luontevalta. Jos vauhti säilyy paremmin, jatketaan paluuviikolla.'},
+  {id:'r1',from:'2026-12-08',name:'BH rytmi ilman kiekkoa',
+   what:'BH-ajoituksessa on vaihtelua: vauhdilla heitettyjen nopeudet 110,9–117,2 km/h ja etujalan laskeutumisesta irtoamiseen noin 300–390 ms (kuvakulma epävarma). Etsitään yksi toistettava askelkuvio.',
+   how:['Teippaa lähtöpaikka ja etujalan laskeutumispaikka.','10 toistoa askelkuviota ilman kiekkoa: sama askelmäärä, sama rytmi, etujalka merkille.','Sama kiekolla: 3 × 5 BH-heittoa vauhdilla, RPE 4.','Kuvaa yksi heitto per sarja 240 fps sivusta 3–4 m päästä: koko keho ja 1 m lattiamerkki (sama kulma seuraavassa testissä).'],
+   rec:'Kirjaa: osuiko etujalka merkille ja Smart Discin nopeuksien vaihteluväli (suurin miinus pienin) viidestä heitosta. Vertailu 4.12. täydellä teholla: noin 6 km/h. Voit toistaa harjoitetta, kirjaa muistiinpanoon.'}
 ];
 const THROW_WK1_4_MULT={1:1,2:1.15,3:1.3,4:1.45}; // Vastaa Merelän oikean ohjelman n. 15-45% volyymikasvua Vk1-4
 for(let w=2;w<=4;w++)THROW_SESSIONS[w]=THROW_SESSIONS[1].map(s=>({...s,id:s.id+'w'+w,exercises:s.exercises.map(e=>({...e,id:e.id+'w'+w,totalSets:Math.round(e.totalSets*THROW_WK1_4_MULT[w])}))}));
@@ -3573,7 +3585,7 @@ function renderThrow(){
   });
   if(!isNopeus){
     const tdx=pageDate();
-    h+=`<div class="sect">🧪 Tekniikkakokeet (kerran)</div>`;
+    h+=`<div class="sect">🧪 Tekniikkakokeet ja -harjoitteet</div>`;
     THROW_EXPERIMENTS.forEach(function(x){
       const doneX=get('thx_done_'+x.id), noteX=get('thx_note_'+x.id)||'';
       const early=!doneX&&tdx<x.from;
