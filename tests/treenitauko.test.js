@@ -1,0 +1,20 @@
+process.env.TZ='Europe/Helsinki'; process.env.FAKE_NOW='2026-12-20T10:00:00+02:00';
+const {boot,APP}=require('./harness.js'); const {w,errors}=boot(APP);
+setTimeout(()=>{ console.log(w.eval(`(function(){
+ const R=[]; const ok=(n,c,x='')=>R.push((c?'OK   ':'VIRHE')+' '+n+(x?' → '+String(x).slice(0,200):''));
+ const tryit=(n,f)=>{try{f();}catch(e){R.push('VIRHE '+n+': '+e.message);}};
+ const reset=()=>{ set('events',[]); set('done_map',{}); set('putti_sessions',[]); try{localStorage.removeItem('fp_break_dismiss');}catch(e){} };
+ tryit('ei kirjauksia -> ei korttia',()=>{ reset(); ok('null ilman kirjauksia', trainBreakInfo('2026-12-20')===null); });
+ tryit('6 pv tauko -> ei korttia',()=>{ reset(); set('done_map',{'2026-12-14':1}); ok('null', trainBreakInfo('2026-12-20')===null); });
+ tryit('7 pv tauko -> kortti, 7 pv ehdotus',()=>{ reset(); set('done_map',{'2026-12-13':1}); const b=trainBreakInfo('2026-12-20'); ok('gap 7, days 7', b&&b.gap===7&&b.days===7, JSON.stringify(b)); });
+ tryit('14 pv tauko -> 14 pv ehdotus',()=>{ reset(); set('done_map',{'2026-12-06':1}); const b=trainBreakInfo('2026-12-20'); ok('gap 14, days 14', b&&b.gap===14&&b.days===14, JSON.stringify(b)); });
+ tryit('putti-sessio lasketaan treeniksi',()=>{ reset(); set('done_map',{'2026-12-01':1}); set('putti_sessions',[{date:'2026-12-18',pts:[]}]); ok('ei korttia', trainBreakInfo('2026-12-20')===null); });
+ tryit('tuleva päivä ei lasketa',()=>{ reset(); set('done_map',{'2026-12-01':1,'2026-12-25':1}); const b=trainBreakInfo('2026-12-20'); ok('last=2026-12-01', b&&b.last==='2026-12-01', JSON.stringify(b)); });
+ tryit('loma estää',()=>{ reset(); set('done_map',{'2026-12-01':1}); set('events',[{id:1,type:'loma',name:'Loma',date:'2026-12-18',dateTo:'2026-12-22'}]); ok('null lomalla', trainBreakInfo('2026-12-20')===null); });
+ tryit('kevennys estää',()=>{ reset(); set('done_map',{'2026-12-01':1}); set('events',[{id:1,type:'kevennys',date:'2026-12-18',dateTo:'2026-12-24',throwFactor:0.6}]); ok('null kevennyksessä', trainBreakInfo('2026-12-20')===null); });
+ tryit('kortti näkyy Kotisivulla ja nappi lisää kevennyksen',()=>{ reset(); set('done_map',{'2026-12-01':1}); showPg('profile'); renderProfile();
+   const t=document.body.textContent; ok('kortti näkyy', !!document.getElementById('break-card') && /Treenitauko: 19 päivää/.test(t));
+   addBreakLight(14); const ev=get('events').filter(e=>e.type==='kevennys'); ok('kevennys lisätty', ev.length===1&&ev[0].date==='2026-12-20'&&ev[0].dateTo==='2027-01-02'&&ev[0].noStrength&&ev[0].noSpeed, JSON.stringify(ev[0]));
+   ok('kortti poistuu', !document.getElementById('break-card')); ok('kevennysjakso voimassa', !!lightWindowOf('2026-12-22')); });
+ tryit('Ei nyt piilottaa 2 pv',()=>{ reset(); set('done_map',{'2026-12-01':1}); dismissBreak(); ok('piilossa tänään', trainBreakInfo('2026-12-20')===null); ok('piilossa huomenna', trainBreakInfo('2026-12-21')===null); ok('takaisin 3. päivänä', trainBreakInfo('2026-12-23')!==null); });
+ return R.join('\\n'); })()`)); if(errors&&errors.length)console.log('ERRORS',errors.slice(0,3)); process.exit(0); },1500);
