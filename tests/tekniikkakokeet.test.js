@@ -7,8 +7,8 @@ setTimeout(()=>{ console.log(w.eval(`(function(){
    ok('rannesnap kaikissa 4 viikossa (3+ sarjaa, matala RPE)', n===4, n); });
  tryit('A ylläpitosessiossa',()=>{ ok('ylläpito sisältää rannesnapin', THROW_SESSIONS[5].find(s=>/^t1m/.test(s.id)).exercises.some(e=>/rannesnap/.test(e.name))); });
  tryit('uniikit id:t',()=>{ for(let k=1;k<=8;k++){ THROW_SESSIONS[k].forEach(s=>{ const ids=s.exercises.map(e=>e.id); ok('uniikit id '+s.id,new Set(ids).size===ids.length); }); } });
- tryit('kokeet',()=>{ ok('B1 ja B2 määritelty', THROW_EXPERIMENTS.map(x=>x.id).join()==='b1,b2'); });
+ tryit('kokeet',()=>{ ok('B1, B2, F1, F2 ja R1 määritelty', THROW_EXPERIMENTS.map(x=>x.id).join()==='b1,b2,f1,f2,r1'); });
  tryit('render',()=>{ showPg('train'); trainTab('throw_tek',null); const t=document.getElementById('train-content').textContent;
-   ok('kokeet näkyvät tekniikkasivulla', /Kyynärpää-koe/.test(t)&&/Askel teippiin/.test(t)); 
+   ok('kokeet näkyvät tekniikkasivulla', /Kyynärpää-koe/.test(t)&&/Askel teippiin/.test(t)&&/Painonsiirto ensin/.test(t)&&/Lyhyempi asento/.test(t)&&/BH rytmi ilman kiekkoa/.test(t)); 
    set('thx_done_b1','2026-12-08'); renderThrow(); ok('tehty näkyy', /Tehty 2026-12-08/.test(document.getElementById('train-content').textContent)); });
  return R.join('\\n'); })()`)); if(errors&&errors.length)console.log('ERRORS',errors.slice(0,3)); process.exit(0); },1500);
