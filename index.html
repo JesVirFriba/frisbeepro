@@ -458,6 +458,12 @@ textarea{resize:none;min-height:65px}
   <div class="sv-msg" id="sp-msg">✓ Tallennettu!</div>
 </div></div>
 
+<input type="file" id="sd-file" accept=".csv,text/csv,text/plain" style="display:none" onchange="sdFileChosen(this)">
+<div class="modal-bg" id="m-sdimport"><div class="modal">
+  <button class="modal-close" onclick="closeM('m-sdimport')" aria-label="Sulje">✕</button>
+  <div class="modal-title">📥 Smart Disc -tuonti</div>
+  <div id="sd-body"></div>
+</div></div>
 <div class="modal-bg" id="m-swap"><div class="modal">
   <button class="modal-close" onclick="closeM('m-swap')" aria-label="Sulje">✕</button>
   <div class="modal-title">⇄ Siirrä päivän treeni</div>
@@ -845,7 +851,7 @@ function mergeFpData3(remote,local,base){
 }
 // Laitekohtainen käyttöliittymätila (korttien auki/kiinni jne.) ei synkronoidu Gistiin: käynnistyssiivous poistaa sen paikallisesti,
 // mutta se palaisi muuten takaisin Gististä yhdistämisessä (ylimääräisiä versioita ja vanhoja avaimia).
-const FP_LOCAL_ONLY=/^(comp_open_|card_|sets_|putti_today_)/;
+const FP_LOCAL_ONLY=/^(comp_open_|card_|sets_|putti_today_|sdraw_)/;
 function fpStripLocal(d){const o={};Object.keys(d).forEach(function(k){if(!FP_LOCAL_ONLY.test(k))o[k]=d[k];});return o;}
 const SYNC_BASE_KEY='fp_sync_base_v1';
 function getSyncBase(){try{const r=localStorage.getItem(SYNC_BASE_KEY);return r?JSON.parse(r):null;}catch(e){return null;}}
@@ -1683,6 +1689,8 @@ function renderSpeed(){
     <\/div>`;
   }
   h+=`<button class="btn" onclick="openM('m-speed')" style="margin-bottom:12px">+ Kirjaa nopeustesti<\/button>`;
+  h+=`<button class="btn" onclick="sdPickFile()" style="margin-bottom:12px;background:var(--bl);color:var(--bd)">📥 Tuo Smart Disc CSV<\/button>`;
+  h+=sdListHtml();
   if(speeds.length){
     h+=`<div class="sect">Testihistoria<\/div>`;
     speeds.slice().reverse().forEach(s=>{
@@ -4780,6 +4788,7 @@ function renderTesti(){
     });
     h+=`</div>`;
   });
+  h+=`<button onclick="sdPickFile()" style="width:100%;padding:10px;margin-bottom:8px;border-radius:var(--rs);border:1.5px dashed var(--bd);background:none;color:var(--bd);font-size:13px;font-weight:600">📥 Täytä Smart Disc CSV:stä<\/button>`;
   h+=`<div id="tbest" style="font-size:12px;color:var(--t2);padding-top:8px;border-top:.5px solid var(--border);line-height:1.6"></div></div>`;
   h+=`<div class="card card-p" style="margin-bottom:10px"><div style="font-size:13px;font-weight:700;margin-bottom:6px">Sää ja olosuhteet</div><input type="text" value="${(r.weather||'').replace(/"/g,'&quot;')}" placeholder="esim. 6 °C, tuuli 3 m/s vastaan, kuiva" style="width:100%;padding:9px;border:1.5px solid var(--border);border-radius:var(--rs);background:var(--bg);color:var(--text);font-size:13px" onchange="testiText('${ds}','weather',this)"></div>`;
   h+=`<div id="testi-cmp"></div>`;
@@ -4793,6 +4802,163 @@ function renderTesti(){
 }
 // Sarjojen raakaarvot syöttökenttiin (tyhjät säilyvät paikoillaan; vanha yksittäisluku näkyy 1. sarjana)
 function testiPutSetsRaw(pu,d){const v=pu&&pu[d];if(Array.isArray(v))return v;const x=testiNumOrNull(v);return x===null?[]:[x];}
+
+// ===== SMART DISC CSV -TUONTI =====
+// Jäsennys: Smart Disc -sovelluksen CSV-vienti (rivit uusin ensin, jokainen rivi voi olla lainausmerkeissä, "" = lainausmerkki)
+function sdSplitLine(s){
+  const out=[];let cur='',q=false;
+  for(let i=0;i<s.length;i++){const c=s[i];
+    if(q){if(c==='"'){if(s[i+1]==='"'){cur+='"';i++;}else q=false;}else cur+=c;}
+    else if(c==='"')q=true; else if(c===','){out.push(cur);cur='';} else cur+=c;}
+  out.push(cur);return out;
+}
+function sdUnwrap(line){
+  line=line.replace(/\r$/,'');
+  if(line.length>1&&line[0]==='"'&&line[line.length-1]==='"')line=line.slice(1,-1).replace(/""/g,'"');
+  return line;
+}
+// Palauttaa {rows:[{ts,date,hm,side,kmh,adv,rpm,launch,nose,hyzer,wobble,m,typ}], skipped, total}; rows aikajärjestyksessä (vanhin ensin)
+function sdParse(text){
+  const lines=String(text||'').replace(/^\uFEFF/,'').split(/\n/).map(sdUnwrap).filter(l=>l.trim()!=='');
+  const hi=lines.findIndex(l=>/(^|,)speedKmh(,|$)/.test(l)&&/timeSeconds/.test(l));
+  if(hi<0)return{rows:[],skipped:0,total:0,error:'Tämä ei näytä Smart Disc -CSV:ltä (otsikkorivi puuttuu).'};
+  const head=sdSplitLine(lines[hi]).map(s=>s.trim());
+  const ix=n=>head.indexOf(n);
+  const I={ts:ix('timeSeconds'),kmh:ix('speedKmh'),adv:ix('advanceRatio'),rpm:ix('spinRpm'),launch:ix('launchAngle'),nose:ix('noseAngle'),hyzer:ix('hyzerAngle'),wob:ix('wobbleAngle'),m:ix('distanceMeters'),typ:ix('throwType'),prim:ix('primaryThrowType')};
+  const rows=[];let skipped=0,total=0;const seen={};
+  for(let li=hi+1;li<lines.length;li++){
+    const f=sdSplitLine(lines[li]);total++;
+    const n=k=>{const x=parseFloat(f[I[k]]);return isFinite(x)?x:null;};
+    const ts=n('ts'),kmh=n('kmh');
+    const p=String(f[I.prim]||'').toLowerCase();
+    const side=p.indexOf('back')>=0?'bh':p.indexOf('fore')>=0?'fh':null;
+    if(ts===null||kmh===null||kmh<=0||!side){skipped++;continue;}
+    const key=ts+'|'+kmh+'|'+side; if(seen[key]){skipped++;continue;} seen[key]=1;
+    const d=new Date(ts*1000);
+    rows.push({ts:ts,date:dateStr(d),hm:String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'),side:side,kmh:kmh,adv:n('adv'),rpm:n('rpm'),launch:n('launch'),nose:n('nose'),hyzer:n('hyzer'),wobble:n('wob'),m:n('m'),typ:String(f[I.typ]||'')});
+  }
+  rows.sort((a,b)=>a.ts-b.ts);
+  return{rows:rows,skipped:skipped,total:total};
+}
+const SD_GAP_S=240;   // yli 4 min tauko samalla puolella aloittaa uuden erän
+function sdMean(a){const v=a.filter(x=>x!==null&&x!==undefined&&isFinite(x));return v.length?v.reduce((s,x)=>s+x,0)/v.length:null;}
+function sdSd(a){const v=a.filter(x=>x!==null&&x!==undefined&&isFinite(x));if(v.length<2)return null;const m=sdMean(v);return Math.sqrt(v.reduce((s,x)=>s+(x-m)*(x-m),0)/(v.length-1));}
+function sdR(x,d){if(x===null||x===undefined||!isFinite(x))return null;const p=Math.pow(10,d===undefined?1:d);return Math.round(x*p)/p;}
+// Tavoitealueet: BH hyzer 4–10°, wobble <3°; FH hyzer 10–17°, wobble <5°
+const SD_BANDS={bh:{h:[4,10],w:3},fh:{h:[10,17],w:5}};
+function sdStats(rows){
+  const side=rows[0].side,b=SD_BANDS[side],k=rows.map(r=>r.kmh);
+  const wob=rows.filter(r=>r.wobble!==null),hyz=rows.filter(r=>r.hyzer!==null);
+  return{id:rows[0].date+'|'+side+'|'+rows[0].ts,date:rows[0].date,hm:rows[0].hm,side:side,n:rows.length,
+    avg:sdR(sdMean(k)),max:sdR(Math.max.apply(null,k)),min:sdR(Math.min.apply(null,k)),sd:sdR(sdSd(k)),
+    adv:sdR(sdMean(rows.map(r=>r.adv))),rpm:sdR(sdMean(rows.map(r=>r.rpm)),0),launch:sdR(sdMean(rows.map(r=>r.launch))),nose:sdR(sdMean(rows.map(r=>r.nose))),
+    hyz:sdR(sdMean(rows.map(r=>r.hyzer))),hyzSd:sdR(sdSd(rows.map(r=>r.hyzer))),wob:sdR(sdMean(rows.map(r=>r.wobble))),dist:sdR(sdMean(rows.map(r=>r.m))),
+    wobOk:wob.length?Math.round(wob.filter(r=>r.wobble<b.w).length/wob.length*100):null,
+    hyzOk:hyz.length?Math.round(hyz.filter(r=>r.hyzer>=b.h[0]&&r.hyzer<=b.h[1]).length/hyz.length*100):null,
+    kmhs:k.map(x=>sdR(x)),label:''};
+}
+// Erät: sama päivä + sama puoli + alle SD_GAP_S sekunnin välit
+function sdGroups(rows){
+  const g=[];let cur=null;
+  rows.forEach(function(r){
+    const last=cur&&cur[cur.length-1];
+    if(!cur||r.date!==last.date||r.side!==last.side||r.ts-last.ts>SD_GAP_S){cur=[];g.push(cur);}
+    cur.push(r);
+  });
+  return g.map(function(rs){const s=sdStats(rs);s._rows=rs;return s;});
+}
+// Nimikkeet: testipäivän 5 heiton erät ehdotetaan automaattisesti testin kolmeen olosuhteeseen
+function sdLabelOptions(){
+  const o=[['','– ei nimeä –'],['warm','Lämmittely'],['train','Treeniheitot'],['skip','Älä tuo tätä erää'],['t:run','Testi: 5 m vauhdilla'],['t:stand','Testi: Stand still'],['t:knee','Testi: Polviltaan']];
+  try{THROW_EXPERIMENTS.forEach(e=>o.push(['x:'+e.id,'Koe '+e.id.toUpperCase()+': '+e.name]));}catch(e){}
+  return o;
+}
+function sdLabelText(v){const o=sdLabelOptions().find(x=>x[0]===v);return o&&v?o[1]:'';}
+function sdAutoLabels(groups){
+  const evs=(get('events')||[]).filter(e=>e.type==='testi');
+  ['bh','fh'].forEach(function(side){
+    const byDate={};
+    groups.filter(g=>g.side===side&&g.n===TESTI_THROWS&&evs.some(e=>e.date===g.date)).forEach(g=>{(byDate[g.date]=byDate[g.date]||[]).push(g);});
+    Object.keys(byDate).forEach(function(d){const l=byDate[d];if(l.length>=TESTI_COND.length)TESTI_COND.forEach((cd,i)=>{l[i].label='t:'+cd[0];});});
+  });
+}
+let SD_PREV=null;
+function sdPickFile(){const el=document.getElementById('sd-file');if(el)el.click();}
+function sdFileChosen(inp){
+  const f=inp.files&&inp.files[0]; if(!f)return;
+  const rd=new FileReader();
+  rd.onload=function(){sdLoadText(String(rd.result||''),f.name);inp.value='';};
+  rd.onerror=function(){showToast('Tiedoston luku epäonnistui');inp.value='';};
+  rd.readAsText(f);
+}
+function sdLoadText(text,name){
+  const p=sdParse(text);
+  if(p.error||!p.rows.length){showToast(p.error||'CSV:stä ei löytynyt heittoja');return null;}
+  const groups=sdGroups(p.rows); sdAutoLabels(groups);
+  SD_PREV={name:name||'',groups:groups,skipped:p.skipped,total:p.total};
+  sdRenderPreview(); openM('m-sdimport'); return SD_PREV;
+}
+function sdSetLabel(i,val){if(SD_PREV&&SD_PREV.groups[i]){SD_PREV.groups[i].label=val;sdRenderPreview(true);}}
+function sdFmt(x,d){return x===null||x===undefined?'–':(Math.round(x*Math.pow(10,d===undefined?1:d))/Math.pow(10,d===undefined?1:d)).toFixed(d===undefined?1:d).replace('.',',');}
+function sdRenderPreview(keepScroll){
+  const box=document.getElementById('sd-body'); if(!box||!SD_PREV)return;
+  const sess=get('sd_sessions')||{}; const evs=(get('events')||[]).filter(e=>e.type==='testi');
+  const gs=SD_PREV.groups; const dates=Array.from(new Set(gs.map(g=>g.date))).sort();
+  const imp=gs.filter(g=>g.label!=='skip').length;
+  let h=`<div style="font-size:12px;color:var(--t2);margin-bottom:10px;line-height:1.5">${gs.reduce((s,g)=>s+g.n,0)} heittoa, ${gs.length} erää${dates.length?' · '+dates.map(fiDate).join(', '):''}${SD_PREV.skipped?` · ${SD_PREV.skipped} riviä ohitettu (ei BH/FH tai virheellinen)`:''}<br>Erä = peräkkäiset heitot samalla puolella (tauko yli 4 min aloittaa uuden). Anna erille nimet; testipäivän 5 heiton erät on nimetty valmiiksi.</div>`;
+  let fillNote=false;
+  gs.forEach(function(g,i){
+    const col=g.side==='bh'?'--bd':'--pd'; const exists=!!sess[g.id]; const skip=g.label==='skip';
+    const isT=g.label.indexOf('t:')===0; const hasEv=evs.some(e=>e.date===g.date);
+    if(isT&&hasEv)fillNote=true;
+    const opts=sdLabelOptions().map(o=>`<option value="${o[0]}"${o[0]===g.label?' selected':''}>${o[1]}</option>`).join('');
+    h+=`<div class="card card-p" style="margin-bottom:8px;${skip?'opacity:.5;':''}"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><div style="font-size:13px;font-weight:700;color:var(${col})">${g.side.toUpperCase()} · ${fiDate(g.date)} klo ${g.hm}</div><div style="font-size:11px;color:var(--t3)">${g.n} heittoa${exists?' · päivittää aiemman':''}</div></div>
+      <div style="font-size:13px;margin:4px 0;line-height:1.55"><b>ka ${sdFmt(g.avg)}</b> · max ${sdFmt(g.max)} · min ${sdFmt(g.min)} · hajonta ${sdFmt(g.sd)} km/h<br><span style="color:var(--t2);font-size:12px">AR ${sdFmt(g.adv)} % · spin ${sdFmt(g.rpm,0)} rpm · hyzer ${sdFmt(g.hyz)}° (±${sdFmt(g.hyzSd)}) · wobble ${sdFmt(g.wob)}° · nokka ${sdFmt(g.nose)}°${g.wobOk!==null?` · wobble tavoitteessa ${g.wobOk} %`:''}${g.hyzOk!==null?` · hyzer tavoitteessa ${g.hyzOk} %`:''}</span></div>
+      <select onchange="sdSetLabel(${i},this.value)" style="width:100%;padding:8px;border-radius:var(--rs);border:1.5px solid var(--border);background:var(--bg);color:var(--text);font-size:13px">${opts}</select></div>`;
+  });
+  if(fillNote)h+=`<div style="font-size:12px;color:var(--t2);margin:4px 0 8px;line-height:1.5">Testi-nimikkeellä merkityt erät täyttävät testipäivän nopeuskentät (5 ensimmäistä heittoa, aikajärjestyksessä) ja korvaavat sivulla jo olevat arvot.</div>`;
+  h+=`<button class="btn" onclick="sdSaveImport()"${imp?'':' disabled'}>Tuo ${imp} erää</button>`;
+  box.innerHTML=h;
+}
+function sdSaveImport(){
+  if(!SD_PREV)return null;
+  const sess=get('sd_sessions')||{}; const raw=get('sdraw_rows')||{}; const touchedTests={}; let n=0;
+  const evs=(get('events')||[]).filter(e=>e.type==='testi');
+  SD_PREV.groups.forEach(function(g){
+    if(g.label==='skip')return;
+    const rec=Object.assign({},g); delete rec._rows; sess[g.id]=rec; n++;
+    raw[g.id]=g._rows.map(r=>[r.ts,r.kmh,r.adv,r.rpm,r.launch,r.nose,r.hyzer,r.wobble,r.m,r.typ]);
+    if(g.label.indexOf('t:')===0&&evs.some(e=>e.date===g.date)){
+      const cond=g.label.slice(2); const vals=g._rows.slice(0,TESTI_THROWS).map(r=>sdR(r.kmh));
+      while(vals.length<TESTI_THROWS)vals.push('');
+      testiSet(g.date,g.side+'.'+cond,vals); touchedTests[g.date]=1;
+    }
+  });
+  set('sd_sessions',sess); set('sdraw_rows',raw);
+  Object.keys(touchedTests).forEach(testiSyncSpeed);
+  closeM('m-sdimport'); SD_PREV=null;
+  showToast('Tuotu '+n+' erää'+(Object.keys(touchedTests).length?' ja täytetty testi':''));
+  try{if(document.getElementById('pg-speed')&&document.getElementById('pg-speed').classList.contains('active'))renderSpeed();}catch(e){}
+  try{if(document.getElementById('testi-cmp'))renderTesti();}catch(e){}
+  return n;
+}
+function sdDelete(id){
+  const s=get('sd_sessions')||{}; const r=get('sdraw_rows')||{}; delete s[id]; delete r[id];
+  set('sd_sessions',s); set('sdraw_rows',r); renderSpeed();
+}
+function sdListHtml(){
+  const sess=get('sd_sessions')||{}; const l=Object.keys(sess).map(k=>sess[k]).sort((a,b)=>(b.date+b.hm).localeCompare(a.date+a.hm));
+  if(!l.length)return '';
+  let h=`<div class="sect">Smart Disc -erät<\/div>`;
+  l.slice(0,15).forEach(function(s){
+    const col=s.side==='bh'?'--bd':'--pd';
+    h+=`<div class="row"><div style="flex:1"><div style="font-size:12px;color:var(--t3)">${fiDate(s.date)} klo ${s.hm}${s.label?' · '+sdLabelText(s.label):''} · ${s.n} heittoa</div>
+      <div style="font-size:13px;margin-top:2px"><b style="color:var(${col})">${s.side.toUpperCase()} ka ${sdFmt(s.avg)}</b> · max ${sdFmt(s.max)} · hajonta ${sdFmt(s.sd)} · wobble ${sdFmt(s.wob)}° · hyzer ${sdFmt(s.hyz)}°</div></div>
+      <button onclick="sdDelete('${s.id}')" aria-label="Poista erä" style="border:none;background:none;color:var(--t3);font-size:16px;padding:6px">✕</button></div>`;
+  });
+  if(l.length>15)h+=`<div style="font-size:11px;color:var(--t3);margin:4px 0 10px">+ ${l.length-15} vanhempaa erää tallessa</div>`;
+  return h;
+}
 
 // ===== PERUSKUNTO (matala-tehoinen aerobinen pohja) =====
 function pkStart(){return PROGRAM.pkStart;}
