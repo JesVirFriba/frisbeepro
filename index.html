@@ -1378,6 +1378,33 @@ function openM(id){
 }
 function closeM(id){document.getElementById(id).classList.remove('show')}
 
+// ===== Treenitauon tunnistus (Koti): ehdottaa kevennystä, kun viimeisestä kirjatusta treenistä on 7 pv tai enemmän =====
+// Treeniksi lasketaan "tehty"-merkityt päivät (done_map) ja puttisessiot. Ei näytetä kevennys-, paluu- tai lomajakson aikana.
+function trainBreakInfo(todayStr){
+  try{
+    if(typeof PROGRAM!=='undefined'&&PROGRAM.start&&todayStr<PROGRAM.start)return null;
+    if(lightWindowOf(todayStr)||returnWindowOf(todayStr))return null;
+    const evs=get('events')||[];
+    if(evs.some(function(e){return e&&e.type==='loma'&&e.date&&todayStr>=e.date&&todayStr<=(e.dateTo||e.date);}))return null;
+    const dates=Object.keys(get('done_map')||{}).concat(getPuttiSessions().map(function(x){return x.date||x.d||'';}));
+    let last=''; dates.forEach(function(d){if(d&&d<=todayStr&&d>last)last=d;});
+    if(!last)return null;
+    const gap=daysBetweenDs(last,todayStr); if(gap<7)return null;
+    let dis=''; try{dis=localStorage.getItem('fp_break_dismiss')||'';}catch(e){}
+    if(dis&&todayStr<=dis)return null;
+    return {last:last,gap:gap,days:gap>=14?14:7};
+  }catch(e){return null;}
+}
+function addBreakLight(days){
+  const ds=dateStr(new Date()); const to=dateStr(new Date(Date.now()+(days-1)*86400000));
+  const ev=get('events')||[];
+  ev.push({id:Date.now(),type:'kevennys',name:'Kevennys treenitauon jälkeen',date:ds,dateTo:to,throwFactor:0.6,noStrength:true,noSpeed:true,icon:'🪶',note:'Lisätty Kotisivun treenitauko-ehdotuksesta'});
+  set('events',ev); showToast('Kevennys lisätty '+fiDate(ds)+'–'+fiDate(to)); renderProfile();
+}
+function dismissBreak(){
+  try{localStorage.setItem('fp_break_dismiss',dateStr(new Date(Date.now()+2*86400000)));}catch(e){}
+  renderProfile();
+}
 // ===== PROFILE =====
 function renderProfile(){
   const p=get('profile')||DEF;
@@ -1478,6 +1505,8 @@ function renderProfile(){
     +'<div style="font-size:13px;color:var(--herot);margin-top:12px;line-height:1.5">'+clean(coachMsg).replace(/\s*Seuraava testi: \d+\.\d+\. \(\d+ pv\)\./,'')+'</div>'
     +(nextComp&&!isCompToday?'<div style="font-size:12px;color:var(--herot);margin-top:8px">Seuraava kisa: <b style="color:#fff">'+(nextComp.name||'Kisa')+'</b> · '+daysToComp+' pv</div>':'')
     +'<button class="home-food" onclick="showPg(\'food\')">Ruoka · '+fp.label.toLowerCase()+' '+kcalFmt(fp.kcal)+' kcal · '+fdone+'/'+fp.meals.length+' <span>›</span></button></div>';
+  const brk=trainBreakInfo(todayStr);
+  if(brk)h+='<div class="card card-p" id="break-card" style="background:var(--al);border:1px solid var(--ad)"><div style="font-size:13px;font-weight:700;color:var(--ad)">⏸️ Treenitauko: '+brk.gap+' päivää</div><div style="font-size:12px;color:var(--ad);margin-top:4px;line-height:1.5">Viimeisin kirjattu treeni oli '+fiDate(brk.last)+'. Jos olet pitänyt taukoa, palaa rauhallisesti: kevennys ei sisällä voimaa eikä nopeusheittoja, ja heitto on −40 %. Putti ja liikkuvuus pysyvät normaaleina.</div><div style="display:flex;gap:8px;margin-top:10px"><button class="btn btn-sm" onclick="addBreakLight('+brk.days+')">Lisää '+brk.days+' pv kevennys alkaen tänään</button><button class="btn btn-out btn-sm" onclick="dismissBreak()">Ei nyt</button></div></div>';
 
   // Viikko
   h+='<div class="card card-p home-card" onclick="showPg(\'train\')" role="button" aria-label="Avaa viikko-ohjelma"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><div class="lbl-c">Tämä viikko</div><div style="font-size:12px;color:var(--t2)"><b>'+doneN+'/'+trainDays.length+'</b> treeniä</div></div>'
