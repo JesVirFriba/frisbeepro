@@ -2688,9 +2688,9 @@ function computeACRatio(){
 }
 function acRatioStatus(ratio){
   if(ratio==null) return {label:'Ei vielä dataa', col:'var(--t3)', bg:'var(--bg)'};
-  if(ratio>1.5) return {label:'Vaararaja – riski 2x', col:'var(--rd)', bg:'var(--rl)'};
-  if(ratio>1.3) return {label:'Koholla – tarkkaile', col:'var(--ad)', bg:'var(--al)'};
-  if(ratio>=0.8) return {label:'Sweet spot', col:'var(--gd)', bg:'var(--gl)'};
+  if(ratio>1.5) return {label:'Korkea – hidasta, jos tuntuma on huono', col:'var(--rd)', bg:'var(--rl)'};
+  if(ratio>1.3) return {label:'Koholla – tarkkaile tuntumaa', col:'var(--ad)', bg:'var(--al)'};
+  if(ratio>=0.8) return {label:'Tavoitealue', col:'var(--gd)', bg:'var(--gl)'};
   return {label:'Matala – voisi nostaa', col:'var(--bd)', bg:'var(--bl)'};
 }
 
@@ -3333,19 +3333,19 @@ const THROW_EXPERIMENTS=[
    rec:'Tavoite: etujalka alle 20 cm linjasta (pro-heitoissa 5–20 cm).'},
   {id:'b4',from:'2026-12-11',name:'Pysäytys laskeutumiseen (BH)',side:'bh',repeat:true,n:10,
    what:'Paino etujalalle ja lantio liikkeelle ennen kättä.',
-   how:['Askel ja pysähdy etujalalle noin 1 s. Askelvauhti noin 70 %.','Tunne paino etujalalla, sitten heitä.','2 × 5 heittoa, RPE 3.'],
+   how:['Askel ja pysähdy etujalalle noin 1 s. Askelvauhti noin 70 %.','Työnnä etujalalla lattiaa kohti kohdetta ja heitä sitten. Vihje: levy seuraa perässä.','2 × 5 heittoa, RPE 3.'],
    log:['Paino etujalalla','Lantio ennen kättä'],
    meas:'Smart Disc päällä. Kuvaa yksi heitto per sarja takaa 240 fps.',
    rec:'Kirjaa lisäksi muistiinpanoon, jos askel oli liian kova.'},
   {id:'bh1',from:'2026-12-16',name:'Matala pitkä askel ilman kiekkoa (BH)',side:'bh',repeat:true,n:0,rep:10,
    what:'Pro-heittäjillä askel on matala, pitkä ja etujalka laskeutuu leveään asentoon. Omassa heitossa askel on lyhyt (etujalan ja takajalan väli noin 0,3 × pituudesta, pro 0,65–1,0).',
-   how:['Teippaa heittolinja ja merkki noin 1,1 m päähän takajalasta (kengät jalassa).','Aloita hitaasti: lonkat matalalle, paino takajalalla.','Astu pitkä matala askel etujalalla linjalle.','Lantio ja rinta avautuvat kohteeseen, vapaa käsi ulos.','10 toistoa ilman kiekkoa.'],
+   how:['Teippaa heittolinja ja merkki noin 1,1 m päähän takajalasta (kengät jalassa).','Aloita hitaasti: lonkat matalalle, paino takajalalla.','Astu pitkä matala askel etujalalla linjalle.','Liuku matalana viivaa pitkin kohti kohdetta, vapaa käsi ulos.','10 toistoa ilman kiekkoa.'],
    log:[],
    meas:'Kuvaa 3 toistoa sivusta 240 fps: 4–5 m päästä, koko vartalo kuvassa koko ajan. Smart Disc ei tarvita.',
    rec:'Kirjaa muistiinpanoon: pysyikö etujalka linjalla ja tuntuiko askel matalalta ja pitkältä.'},
   {id:'bh2',from:'2026-12-17',name:'Matala pitkä askel kiekolla (BH)',side:'bh',repeat:true,n:8,
    what:'Sama askel kuin edellisessä harjoitteessa, mutta kiekolla. Tavoite: lantio pääsee mukaan.',
-   how:['Sama matala pitkä askel, askelvauhti noin 70 %.','8 heittoa, RPE 3–4.','Heitä rennosti, älä hae kovuutta.','Kirjaa jokaisen heiton jälkeen.'],
+   how:['Sama matala pitkä askel, askelvauhti noin 70 %.','8 heittoa, RPE 3–4.','Heitä rennosti, älä hae kovuutta. Vihje: levy kulkee matalana kohti kohdetta.','Kirjaa jokaisen heiton jälkeen.'],
    log:['Lantio pääsi mukaan','Askel liian kova'],
    meas:'Smart Disc päällä. Jos tämä on päivän ensimmäinen harjoite, kuvaa 2 heittoa sivusta 240 fps.',
    rec:'Vertaa myöhemmin Smart Discin nopeutta ja wobblea heittoihin, joissa lantio pääsi mukaan ja ei.'},
@@ -3375,7 +3375,7 @@ const THROW_EXPERIMENTS=[
    rec:'Kirjaa: kumpi antoi pienemmän wobblen ja hyzerin lähemmäs 12–15°. Tulos ratkaisee, kokeillaanko jatkossa.'},
   {id:'s1',from:'2026-12-18',name:'Spin-peli (BH + FH)',n:20,
    what:'Ranne napsahtaa heiton lopussa. Mitataan spin (RPM) ja advance ratio (AR).',
-   how:['10 BH- ja 10 FH-heittoa 5–8 m päähän, RPE 4, sama nopeus joka heitolla.','Vihje: "ranne napsahtaa lopussa".'],
+   how:['10 BH- ja 10 FH-heittoa 5–8 m päähän, RPE 4, sama nopeus joka heitolla.','Vihje: anna levyn läpsäistä irti nopeasti heiton lopussa.'],
    log:[],
    meas:'Smart Disc päällä. Ei kuvausta.',
    rec:'Kirjaa: AR, RPM ja wobble (lähtö BH noin 45 %, FH noin 27 %). Vertaa vain samalla nopeudella heitettyjä.'}
@@ -3634,6 +3634,7 @@ function thxLogTap(id,i,j,m,n){
   set('thx_log_'+id+'_'+d,t); renderThrow();
 }
 function thVolManual(d,v){set('thvol_man_'+d,true);setThrowVolume(d,parseInt(v,10)||0);renderThrow();}
+function thSrpe(d,k,v){const o=Object.assign({},get('srpe_'+d)||{});const n=parseInt(v,10);o[k]=isNaN(n)?0:n;set('srpe_'+d,o);renderThrow();}
 function thPain(side,d,v){set('thpain_'+side+'_'+d,v===''?null:parseInt(v,10));}
 function thDrillHtml(x,no,tdx){
   const m=(x.log||[]).length, n=x.n||0, doneToday=get('thx_done_'+x.id)===tdx;
@@ -3699,10 +3700,10 @@ function renderThrow(){
   const acrStatus=acRatioStatus(acr.ratio);
   h+=`<div style="background:${acrStatus.bg};border-radius:var(--r);padding:10px 12px;margin-bottom:12px">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-      <div style="font-size:11px;font-weight:700;color:${acrStatus.col}">📊 AC-Ratio – ${acrStatus.label}</div>
+      <div style="font-size:11px;font-weight:700;color:${acrStatus.col}">📊 AC-Ratio (suuntaa-antava) – ${acrStatus.label}</div>
       <div style="font-size:12px;font-weight:700;color:${acrStatus.col}">${acr.ratio!=null?acr.ratio.toFixed(2):'–'}</div>
     </div>
-    <div style="font-size:11px;color:${acrStatus.col};opacity:.85;margin-bottom:6px">Tämä viikko: ${acr.acute} heittoa · Krooninen ka: ${Math.round(acr.chronic)} · Sweet spot 0.8–1.3</div>
+    <div style="font-size:11px;color:${acrStatus.col};opacity:.85;margin-bottom:6px">Tämä viikko: ${acr.acute} heittoa · Krooninen ka: ${Math.round(acr.chronic)} · Tavoitealue 0.8–1.3 (rajat eivät ole tutkimuksella varmistettuja: katso myös tuntuma, uni ja kivut)</div>
     <div style="display:flex;align-items:center;gap:6px">
       <span style="font-size:11px;color:${acrStatus.col}">Tänään (${todayDs}):</span>
       <input type="number" min="0" step="1" value="${getThrowVolume(todayDs)||''}" placeholder="0" style="width:60px;padding:4px 6px;border:1px solid var(--border);border-radius:var(--rs);background:var(--bg);color:var(--text)" onchange="thVolManual('${todayDs}',this.value)">
@@ -3755,6 +3756,7 @@ function renderThrow(){
     <div class="ex-detail" style="margin-bottom:6px">Heittoja yhteensä (summa tehdyistä sarjoista ja harjoitteista): <b>${thTotal}</b>. Voit korjata määrän, jos heitit enemmän tai vähemmän.</div>
     ${(function(){const wn=getWeekThrowTotal(0),wp=getWeekThrowTotal(-1);return '<div class="ex-detail" style="margin-bottom:6px">Viikko yhteensä: <b>'+wn+'</b> heittoa'+(wp?' (edellinen viikko '+wp+')':'')+'.'+(wp>=50&&wn>wp*1.2?' Viikon määrä on yli 20 % edellistä suurempi: pidä loput päivät kevyinä.':'')+'</div>';})()}
     <div style="display:flex;align-items:center;gap:6px;margin-bottom:8px"><input type="number" min="0" step="1" value="${getThrowVolume(tdx)||''}" placeholder="0" style="width:70px;padding:4px 6px;border:1px solid var(--border);border-radius:var(--rs);background:var(--bg);color:var(--text)" onchange="thVolManual('${tdx}',this.value)"><span style="font-size:12px">heittoa</span></div>
+    ${(function(){const sr=get('srpe_'+tdx)||{};let wk=0;getWeekDates(weekOffsetOf(new Date(tdx+'T12:00:00'))).forEach(function(dd){const q=get('srpe_'+dateStr(dd));if(q&&q.rpe&&q.min)wk+=q.rpe*q.min;});const st='padding:4px 6px;border:1px solid var(--border);border-radius:var(--rs);background:var(--bg);color:var(--text);width:60px';return '<div style="font-size:12px;margin-bottom:4px">Koko treeni: rasittavuus (RPE 1–10) ja kesto:</div><div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;font-size:12px"><input type="number" min="1" max="10" step="1" placeholder="RPE" value="'+(sr.rpe||'')+'" style="'+st+'" onchange="thSrpe(\''+tdx+'\',\'rpe\',this.value)"><input type="number" min="0" step="5" placeholder="min" value="'+(sr.min||'')+'" style="'+st+'" onchange="thSrpe(\''+tdx+'\',\'min\',this.value)"> min</div><div class="ex-detail" style="margin-bottom:8px">'+(sr.rpe&&sr.min?'Session-kuorma: '+sr.rpe+' × '+sr.min+' = <b>'+(sr.rpe*sr.min)+'</b>. ':'')+'Viikon session-kuorma: <b>'+wk+'</b> (vertaa omiin aiempiin viikkoihin).</div>';})()}
     <div style="font-size:12px;margin-bottom:4px">Kipu tai jäykkyys 0–10 (0 = ei mitään):</div>
     <div style="display:flex;gap:14px;font-size:12px;align-items:center">Rysty ${painOpts('bh')} Fore ${painOpts('fh')}</div>
   </div></div>`;
