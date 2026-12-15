@@ -851,7 +851,7 @@ function mergeFpData3(remote,local,base){
 }
 // Laitekohtainen käyttöliittymätila (korttien auki/kiinni jne.) ei synkronoidu Gistiin: käynnistyssiivous poistaa sen paikallisesti,
 // mutta se palaisi muuten takaisin Gististä yhdistämisessä (ylimääräisiä versioita ja vanhoja avaimia).
-const FP_LOCAL_ONLY=/^(comp_open_|card_|sets_|putti_today_|sdraw_)/;
+const FP_LOCAL_ONLY=/^(comp_open_|card_|sets_|putti_today_|sdraw_|thpain_)/;
 function fpStripLocal(d){const o={};Object.keys(d).forEach(function(k){if(!FP_LOCAL_ONLY.test(k))o[k]=d[k];});return o;}
 const SYNC_BASE_KEY='fp_sync_base_v1';
 function getSyncBase(){try{const r=localStorage.getItem(SYNC_BASE_KEY);return r?JSON.parse(r):null;}catch(e){return null;}}
@@ -3325,37 +3325,59 @@ const THROW_SESSIONS={
 };
 // Kertakokeet (Tekniikka-sivun alaosassa): kukin tehdään kerran, tulos kirjataan muistiinpanoon. from = aikaisin ehdotettu päivä.
 const THROW_EXPERIMENTS=[
-  {id:'b3',from:'2026-12-09',name:'Etujalka linjalle (BH)',side:'bh',
+  {id:'b3',from:'2026-12-09',name:'Etujalka linjalle (BH)',side:'bh',repeat:true,n:12,
    what:'Etujalka laskeutuu heittolinjalle, ei sen ulkopuolelle.',
-   how:['Teippaa lattiaan heittolinja (noin 1 m).','10 askelkuviota ilman kiekkoa: etujalka linjalle.','Askelvauhti noin 70 %: rauhallinen, ei kovempaa kuin tarvitaan.','Kiekolla 2 × 6 heittoa: ensin 50 %, sitten 80 % teholla.','Kuvaa takaa tai ylhäältä 240 fps, yksi heitto per sarja.'],
-   rec:'Kirjaa jokaisesta heitosta: osuiko etujalka linjalle (cm ohi) ja oliko askel liian kova (kyllä/ei). Tavoite alle 20 cm (pro-heitoissa 5–20 cm).'},
-  {id:'b4',from:'2026-12-11',name:'Pysäytys laskeutumiseen (BH)',side:'bh',
+   how:['Teippaa lattiaan heittolinja (noin 1 m).','10 askelkuviota ilman kiekkoa: etujalka linjalle.','Askelvauhti noin 70 %: rauhallinen, ei kovempaa kuin tarvitaan.','Kiekolla 2 × 6 heittoa: ensin RPE 3, sitten RPE 4–5.'],
+   log:['Etujalka linjalle','Askel liian kova'],
+   meas:'Smart Disc päällä. Kuvaa yksi heitto per sarja takaa tai ylhäältä 240 fps.',
+   rec:'Tavoite: etujalka alle 20 cm linjasta (pro-heitoissa 5–20 cm).'},
+  {id:'b4',from:'2026-12-11',name:'Pysäytys laskeutumiseen (BH)',side:'bh',repeat:true,n:10,
    what:'Paino etujalalle ja lantio liikkeelle ennen kättä.',
-   how:['Askel ja pysähdy etujalalle noin 1 s. Askelvauhti noin 70 %.','Tunne paino etujalalla, sitten heitä.','2 × 5 heittoa, RPE 3.','Kuvaa takaa 240 fps.'],
-   rec:'Kirjaa jokaisesta heitosta: tuntuiko paino etujalalla, lähtikö lantio ennen kättä ja oliko askel liian kova (kyllä/ei).'},
-  {id:'b2',from:'2026-12-14',name:'Askelkuvio merkeille (BH)',side:'bh',split:4,variants:['Teippiaskel','Normaali askel'],
-   what:'Askel on nyt 80–93 cm. Sopiva on noin 104–114 cm (55–60 % pituudesta).',
-   how:['Teippaa merkit 104 ja 114 cm päähän etujalan kohdalta (kengät jalassa). Etujalka laskeutuu merkkien väliin.','3 × 4 heittoa teippiaskeleella ja 3 × 4 normaalilla vuorotellen, noin 80 %.','Sama rytmi ja askelvauhti noin 70 % joka heitolla.','Smart Disc päällä. Kuvaa sivusta 240 fps.'],
-   rec:'Kirjaa jokaisesta heitosta: osuiko etujalka merkeille ja oliko askel liian kova (kyllä/ei). Smart Disc: nopeus ja wobble kummallakin tavalla.'},
-  {id:'f1',from:'2026-12-08',name:'Painonsiirto ensin (FH)',side:'fh',
+   how:['Askel ja pysähdy etujalalle noin 1 s. Askelvauhti noin 70 %.','Tunne paino etujalalla, sitten heitä.','2 × 5 heittoa, RPE 3.'],
+   log:['Paino etujalalla','Lantio ennen kättä'],
+   meas:'Smart Disc päällä. Kuvaa yksi heitto per sarja takaa 240 fps.',
+   rec:'Kirjaa lisäksi muistiinpanoon, jos askel oli liian kova.'},
+  {id:'bh1',from:'2026-12-16',name:'Matala pitkä askel ilman kiekkoa (BH)',side:'bh',repeat:true,n:0,rep:10,
+   what:'Pro-heittäjillä askel on matala, pitkä ja etujalka laskeutuu leveään asentoon. Omassa heitossa askel on lyhyt (etujalan ja takajalan väli noin 0,3 × pituudesta, pro 0,65–1,0).',
+   how:['Teippaa heittolinja ja merkki noin 1,1 m päähän takajalasta (kengät jalassa).','Aloita hitaasti: lonkat matalalle, paino takajalalla.','Astu pitkä matala askel etujalalla linjalle.','Lantio ja rinta avautuvat kohteeseen, vapaa käsi ulos.','10 toistoa ilman kiekkoa.'],
+   log:[],
+   meas:'Kuvaa 3 toistoa sivusta 240 fps: 4–5 m päästä, koko vartalo kuvassa koko ajan. Smart Disc ei tarvita.',
+   rec:'Kirjaa muistiinpanoon: pysyikö etujalka linjalla ja tuntuiko askel matalalta ja pitkältä.'},
+  {id:'bh2',from:'2026-12-17',name:'Matala pitkä askel kiekolla (BH)',side:'bh',repeat:true,n:8,
+   what:'Sama askel kuin edellisessä harjoitteessa, mutta kiekolla. Tavoite: lantio pääsee mukaan.',
+   how:['Sama matala pitkä askel, askelvauhti noin 70 %.','8 heittoa, RPE 3–4.','Heitä rennosti, älä hae kovuutta.','Kirjaa jokaisen heiton jälkeen.'],
+   log:['Lantio pääsi mukaan','Askel liian kova'],
+   meas:'Smart Disc päällä. Jos tämä on päivän ensimmäinen harjoite, kuvaa 2 heittoa sivusta 240 fps.',
+   rec:'Vertaa myöhemmin Smart Discin nopeutta ja wobblea heittoihin, joissa lantio pääsi mukaan ja ei.'},
+  {id:'bh3',from:'2026-12-21',name:'Askelpituuskoe (BH)',side:'bh',n:18,
+   what:'Selvittää, nopeutuuko heitto pidemmällä askeleella. Omassa askeleessa 80–93 cm.',
+   how:['Teippaa merkit: lyhyt askel noin 80 cm, oma noin 90 cm, pitkä noin 115 cm.','3 lohkoa × 6 heittoa: lyhyt, oma, pitkä. Sama teho joka heitolla, RPE 6.','Älä muuta mitään muuta (kiekko, paikka, vauhti).','Siirry pitkään askeleeseen vain, jos selkä ja lonkat tuntuvat hyviltä.'],
+   log:['Etujalka linjalle','Askel liian kova'],
+   meas:'Smart Disc päällä, nimeä erä kokeelle BH3. Kuvaa yksi heitto per lohko sivusta 240 fps.',
+   rec:'Kirjaa: keskinopeus ja wobble lohkoittain.'},
+  {id:'f1',from:'2026-12-08',name:'Painonsiirto ensin (FH)',side:'fh',repeat:true,n:16,
    what:'Paino etujalalle ennen kättä.',
-   how:['Ilman kiekkoa leveästä asennosta: työnnä takajalalla lattiaa kohti kohdetta, lantio ensin. 10 toistoa.','Kiekolla 5–8 m verkkoon: 2 × 8 heittoa, RPE 3–4.','Vihje: "työnnä lattiaa takajalalla kohti kohdetta".','Kuvaa yksi heitto per sarja 240 fps sivusta.'],
-   rec:'Kirjaa: tuntuiko kevyemmältä. Smart Disc: hyzer ja wobble (4.12. paikaltaan: hyzer 16,7°, wobble 10,2°).'},
-  {id:'f2',from:'2026-12-12',name:'Kapea laskeutuminen (FH)',side:'fh',split:6,variants:['Teippiaskel','Normaali asento'],
-   what:'Etujalka linjalle, kapeampi asento ja polvi taipuneena.',
-   how:['Teippaa heittolinja ja merkit 104 ja 114 cm päähän takajalan lähtöpaikasta.','2 × 6 heittoa teippiaskeleella ja 2 × 6 normaalilla vuorotellen, RPE 4–5.','Etujalka merkkien väliin linjalle, polvi pysyy taipuneena.','Kuvaa sivusta 240 fps.'],
-   rec:'Kirjaa: nopeus ja wobble kummallakin tavalla, ja tuntuiko luontevalta.'},
-  {id:'f3',from:'2026-12-16',name:'Askelportaikko (FH)',side:'fh',
+   how:['Ilman kiekkoa leveästä asennosta: työnnä takajalalla lattiaa kohti kohdetta, lantio ensin. 10 toistoa.','Kiekolla 5–8 m verkkoon: 2 × 8 heittoa, RPE 3–4.','Vihje: "työnnä lattiaa takajalalla kohti kohdetta".'],
+   log:['Tuntui kevyemmältä','Paino etujalalle ensin'],
+   meas:'Smart Disc päällä. Kuvaa yksi heitto per sarja sivusta 240 fps.',
+   rec:'Smart Disc: hyzer ja wobble (4.12. paikaltaan: hyzer 16,7°, wobble 10,2°).'},
+  {id:'f3',from:'2026-12-16',name:'Askelportaikko (FH)',side:'fh',repeat:true,n:15,
    what:'Vauhdilla heitto on hitaampi kuin paikaltaan (4.12.: 96,7 vs 99,3 km/h).',
    how:['5 heittoa paikaltaan, RPE 5.','5 heittoa yhdellä askeleella, sama RPE.','5 heittoa kahdella askeleella, sama RPE.','Seuraava porras vasta, kun Smart Discin keskinopeus on vähintään sama kuin edellisellä.'],
+   log:['Tuntui hallitulta'],
+   meas:'Smart Disc päällä, nimeä erä portaittain. Ei kuvausta.',
    rec:'Kirjaa: keskinopeus ja wobble portaittain.'},
-  {id:'b1',from:'2026-12-07',name:'Kyynärpää-koe (FH)',side:'fh',split:1,variants:['Kyynärpää lähellä kylkeä','Kyynärpää hieman ulos'],
+  {id:'b1',from:'2026-12-07',name:'Kyynärpää-koe (FH)',side:'fh',split:1,n:8,variants:['Kyynärpää lähellä kylkeä','Kyynärpää hieman ulos'],
    what:'Selvittää, muuttaako kyynärpään asento FH:n hyzeria ja wobblea.',
-   how:['8 FH-heittoa vuorotellen: parittomat kyynärpää lähellä kylkeä, parilliset kyynärpää hieman ulospäin (ei jyrkästi).','Sama teho molemmille (noin 70–75 %, RPE 4–5, kevennysjakso), sama kiekko, sama paikka. Älä muuta mitään muuta.','Smart Disc päällä. Tuo CSV Nopeus-sivulta ja jaa erä 1 heiton lohkoissa: sovellus laskee kummankin tavan keskiarvon ja eron.'],
+   how:['8 FH-heittoa vuorotellen: parittomat kyynärpää lähellä kylkeä, parilliset kyynärpää hieman ulospäin (ei jyrkästi).','Sama teho molemmille (noin 70–75 %, RPE 4–5, kevennysjakso), sama kiekko, sama paikka. Älä muuta mitään muuta.','Tuo CSV Nopeus-sivulta ja jaa erä 1 heiton lohkoissa: sovellus laskee kummankin tavan keskiarvon ja eron.'],
+   log:[],
+   meas:'Smart Disc päällä. Ei kuvausta.',
    rec:'Kirjaa: kumpi antoi pienemmän wobblen ja hyzerin lähemmäs 12–15°. Tulos ratkaisee, kokeillaanko jatkossa.'},
-  {id:'s1',from:'2026-12-18',name:'Spin-peli (BH + FH)',
+  {id:'s1',from:'2026-12-18',name:'Spin-peli (BH + FH)',n:20,
    what:'Ranne napsahtaa heiton lopussa. Mitataan spin (RPM) ja advance ratio (AR).',
-   how:['10 BH- ja 10 FH-heittoa 5–8 m päähän, RPE 4, sama nopeus joka heitolla.','Vihje: "ranne napsahtaa lopussa".','Smart Disc päällä.'],
+   how:['10 BH- ja 10 FH-heittoa 5–8 m päähän, RPE 4, sama nopeus joka heitolla.','Vihje: "ranne napsahtaa lopussa".'],
+   log:[],
+   meas:'Smart Disc päällä. Ei kuvausta.',
    rec:'Kirjaa: AR, RPM ja wobble (lähtö BH noin 45 %, FH noin 27 %). Vertaa vain samalla nopeudella heitettyjä.'}
 ];
 const THROW_WK1_4_MULT={1:1,2:1.15,3:1.3,4:1.45}; // Vastaa Merelän oikean ohjelman n. 15-45% volyymikasvua Vk1-4
@@ -3563,6 +3585,64 @@ function syncTrainBack(){
   bot.style.display=(off&&cont.textContent.indexOf('Takaisin viikko-ohjelmaan')<0)?'block':'none';
 }
 
+function thMoves(ex){
+  if(!/Supersarja/.test(ex.name||''))return null;
+  const parts=(ex.detail||'').split(' · ');
+  const mv=(parts[0]||'').split(' / ').map(function(t){return t.trim();}).filter(Boolean);
+  const m=/(\d+)\/sarja/.exec(ex.detail||'');
+  if(mv.length<2||!m)return null;
+  const per=parseInt(m[1],10);
+  return {mv:mv,per:per,rounds:Math.max(1,Math.round(per/mv.length)),side:/Fore/.test(ex.name)?'Fore (forehand)':'Rysty (backhand)'};
+}
+function thCleanDetail(d){return (d||'').replace(/ · (kevennysjakso|kevennys|paluu)[^·]*/g,'');}
+function thPerSet(ex){const m=/(\d+)\/sarja/.exec(ex.detail||'');return m?parseInt(m[1],10):0;}
+function thxCount(id){return parseInt(get('thx_n_'+id),10)||0;}
+function thDrillsToday(date){
+  const due=THROW_EXPERIMENTS.filter(function(x){const dn=get('thx_done_'+x.id);return date>=x.from&&(x.repeat||!dn||dn===date);});
+  const s1=due.find(function(x){return x.id==='s1';});
+  if(s1)return [s1];
+  const pick=function(side){
+    const c=due.filter(function(x){return x.side===side;});
+    const dn=c.find(function(x){return get('thx_done_'+x.id)===date;}); if(dn)return dn;
+    let b=null; c.forEach(function(x){if(!b||thxCount(x.id)<thxCount(b.id))b=x;}); return b;
+  };
+  return [pick('bh'),pick('fh')].filter(Boolean);
+}
+function thxToggle(id){
+  const d=pageDate(), was=get('thx_done_'+id);
+  if(was===d){set('thx_done_'+id,null);set('thx_n_'+id,Math.max(0,thxCount(id)-1));}
+  else{set('thx_done_'+id,d);set('thx_n_'+id,thxCount(id)+1);}
+  renderThrow();
+}
+function thxLogTap(id,i,j,m,n){
+  const d=pageDate(); let t=get('thx_log_'+id+'_'+d)||''; while(t.length<n*m)t+='0';
+  const q=i*m+j; t=t.substring(0,q)+(t.charAt(q)==='1'?'0':'1')+t.substring(q+1);
+  set('thx_log_'+id+'_'+d,t); renderThrow();
+}
+function thVolManual(d,v){set('thvol_man_'+d,true);setThrowVolume(d,parseInt(v,10)||0);renderThrow();}
+function thPain(side,d,v){set('thpain_'+side+'_'+d,v===''?null:parseInt(v,10));}
+function thDrillHtml(x,no,tdx){
+  const m=(x.log||[]).length, n=x.n||0, doneToday=get('thx_done_'+x.id)===tdx;
+  const lg=get('thx_log_'+x.id+'_'+tdx)||'', noteX=get('thx_note_'+x.id)||'';
+  let h='<div class="str-card"><div style="padding:10px 12px">';
+  h+='<div style="display:flex;align-items:center;gap:7px;margin-bottom:3px;flex-wrap:wrap"><span class="ex-name">'+no+'. Harjoite: '+x.name+'</span><span class="rpe-pill" style="background:var(--bl);color:var(--bd)">'+(n?n+' heittoa':(x.rep||0)+' toistoa ilman kiekkoa')+'</span></div>';
+  h+='<div class="ex-detail" style="margin-bottom:6px">'+x.what+'</div>';
+  h+='<ol style="margin:0 0 8px 18px;padding:0;font-size:12px;line-height:1.5">'+x.how.map(function(t){return '<li>'+t+'</li>';}).join('')+'</ol>';
+  h+='<div class="ex-detail" style="margin-bottom:8px"><b>Mittaus:</b> '+x.meas+'</div>';
+  if(m&&n){
+    h+='<div style="font-size:12px;font-weight:700;margin-bottom:4px">Kirjaa heitot</div><div style="font-size:11px;color:var(--t2);margin-bottom:5px">'+x.log.map(function(l,j){return (j+1)+' = '+l;}).join(' · ')+'</div><div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px">';
+    for(let i=0;i<n;i++){
+      h+='<div style="border:1px solid var(--border);border-radius:var(--rs);padding:3px 4px;text-align:center"><div style="font-size:11px;color:var(--t3)">'+(i+1)+'</div>';
+      for(let j=0;j<m;j++){const on=lg.charAt(i*m+j)==='1';h+='<button class="si-btn'+(on?' done-s':'')+'" style="width:26px;height:24px;margin:1px" onclick="thxLogTap(\''+x.id+'\','+i+','+j+','+m+','+n+')"><span style="font-size:11px">'+(on?'✓':(j+1))+'</span></button>';}
+      h+='</div>';
+    }
+    h+='</div>';
+  }
+  h+='<div class="ex-detail" style="margin-bottom:6px">'+x.rec+'</div>'+sdExpHtml(x);
+  h+='<textarea style="width:100%;min-height:50px;font-size:12px;padding:7px;border:1px solid var(--border);border-radius:var(--rs);background:var(--bg);color:var(--text);resize:none;font-family:inherit" placeholder="Muistiinpanot..." onchange="set(\'thx_note_'+x.id+'\',this.value)">'+noteX.replace(/</g,'&lt;')+'</textarea>';
+  h+='<button class="btn btn-out btn-sm" style="width:100%;margin-top:8px" onclick="thxToggle(\''+x.id+'\')">'+(doneToday?'✓ Tehty – peru merkintä':'Merkitse harjoite tehdyksi')+'</button></div></div>';
+  return h;
+}
 function renderThrow(){
   const cont=document.getElementById('train-content');
   const isNopeus=trainTabCur==='throw_nop';
@@ -3572,7 +3652,7 @@ function renderThrow(){
   const modeBg=isNopeus?'var(--pl)':'var(--bl)';
   const modeCol=isNopeus?'var(--pd)':'var(--bd)';
   // Off-season: viikko ja sessiot johdetaan päivästä; tuore kuittausalue (tho_), kesän th_-kuittaukset säilyvät arkistossa
-  let thWk,thNs,thTitle,sessions,thFiltered=false,thNote='';
+  let thWk,thNs,thTitle,sessions,thFiltered=false,thNote='',rawPool=null;
   if(throwManualWk){
     thWk=throwManualWk; thNs='m'+thWk; sessions=THROW_SESSIONS[thWk]||THROW_SESSIONS[1];
     thTitle=(thWk<=4?'Tekniikkablokki':'Nopeusblokki')+' – viikko '+thWk+' (käsin valittu)';
@@ -3580,10 +3660,18 @@ function renderThrow(){
     const prog=throwProgramFor(pageDate(),isNopeus?'nop':isTek?'tek':null);
     thWk=prog.cw; thNs=prog.ns; thTitle=prog.title; thNote=prog.note;
     const pool=THROW_SESSIONS[thWk]||THROW_SESSIONS[1];
-    sessions=pool;
+    sessions=pool; rawPool=pool;
     if(prog.pick&&!throwShowAll){const f=pool.filter(s=>prog.pick.indexOf(s.id.replace(/w\d+$/,''))>=0);if(f.length){sessions=f;thFiltered=true;}}
     sessions=sessions.map(function(s){return thAdapt(s,prog);});
   }
+  const rawSets={}; (rawPool||sessions).forEach(function(sx){rawSets[sx.id]={};sx.exercises.forEach(function(ex0){rawSets[sx.id][ex0.id]=ex0.totalSets;});});
+  const tdx=pageDate();
+  const tdrills=isNopeus?[]:thDrillsToday(tdx);
+  let thTotal=0;
+  sessions.forEach(function(sx){sx.exercises.forEach(function(ex0){thTotal+=getSets('tho_'+thNs+'_'+sx.id+'_'+ex0.id)*thPerSet(ex0);});});
+  tdrills.forEach(function(x0){if(get('thx_done_'+x0.id)===tdx)thTotal+=x0.n||0;});
+  if(!get('thvol_man_'+tdx)&&thTotal>0&&getThrowVolume(tdx)!==thTotal)setThrowVolume(tdx,thTotal);
+  let stepNo=0;
   let h=`<div style="background:${modeBg};border-radius:var(--r);padding:12px 14px;margin-bottom:12px"><div style="font-size:14px;font-weight:700;color:${modeCol}">${modeTitle}</div>${modeDesc?`<div style="font-size:11px;color:${modeCol};opacity:.8;margin-top:3px">${modeDesc}</div>`:''}</div>`;
   const devFocus=get('dev_focus');
   if(devFocus && devFocus.until>=dateStr(new Date())){
@@ -3603,7 +3691,7 @@ function renderThrow(){
     <div style="font-size:11px;color:${acrStatus.col};opacity:.85;margin-bottom:6px">Tämä viikko: ${acr.acute} heittoa · Krooninen ka: ${Math.round(acr.chronic)} · Sweet spot 0.8–1.3</div>
     <div style="display:flex;align-items:center;gap:6px">
       <span style="font-size:11px;color:${acrStatus.col}">Tänään (${todayDs}):</span>
-      <input type="number" min="0" step="1" value="${getThrowVolume(todayDs)||''}" placeholder="0" style="width:60px;padding:4px 6px;border:1px solid var(--border);border-radius:var(--rs);background:var(--bg);color:var(--text)" onchange="setThrowVolume('${todayDs}',parseInt(this.value)||0);renderTrain()">
+      <input type="number" min="0" step="1" value="${getThrowVolume(todayDs)||''}" placeholder="0" style="width:60px;padding:4px 6px;border:1px solid var(--border);border-radius:var(--rs);background:var(--bg);color:var(--text)" onchange="thVolManual('${todayDs}',this.value)">
       <span style="font-size:11px;color:${acrStatus.col}">heittoa</span>
     </div>
   </div>`;
@@ -3620,10 +3708,20 @@ function renderThrow(){
     sess.exercises.forEach(ex=>{
       const ek='tho_'+thNs+'_'+sess.id+'_'+ex.id;
       const done=getSets(ek);const allS=done>=ex.totalSets;
+      stepNo++;
+      const raw=(rawSets[sess.id]||{})[ex.id];
+      const setsTxt='Sarjoja '+ex.totalSets+(raw&&raw!==ex.totalSets?' (normaalisti '+raw+')':'');
+      const mvx=thMoves(ex);
+      let body;
+      if(mvx){
+        const L=['A','B','C','D','E','F'];
+        const extras=thCleanDetail(ex.detail).split(' · ').slice(1).filter(function(t){return !/\/sarja/.test(t);});
+        body=`<div class="ex-detail"><b>${mvx.side}</b> · 1 sarja = ${L.slice(0,mvx.mv.length).join(' → ')}${mvx.rounds>1?(mvx.rounds===2?', kahdesti':', '+mvx.rounds+' kierrosta'):''} = ${mvx.per} heittoa. Vaihda aloitusliike joka sarjalla.${extras.length?' '+extras.join(' · '):''}<\/div><ul style="margin:4px 0 0;padding:0;list-style:none;font-size:12px;line-height:1.5">${mvx.mv.map(function(t,i){return '<li><b>'+L[i]+'<\/b> '+t+' – heitto<\/li>';}).join('')}<\/ul>`;
+      }else body=`<div class="ex-detail">${thCleanDetail(ex.detail)}<\/div>`;
       h+=`<div class="ex-block${allS?' all-done':''}">
-        <div style="display:flex;align-items:center;gap:7px;margin-bottom:2px"><span class="ex-name" style="${allS?'color:var(--g)':''}">${ex.name}<\/span><span class="rpe-pill" style="background:${rpeBg(ex.rpe)};color:${rpeCol(ex.rpe)}">${rpeLbl(ex.rpe)}<\/span><\/div>
-        <div class="ex-detail">${ex.detail}<\/div>
-        <div style="font-size:11px;color:var(--t2);margin:5px 0 6px">Sarjat: ${done}/${ex.totalSets}<\/div>
+        <div style="display:flex;align-items:center;gap:7px;margin-bottom:2px"><span class="ex-name" style="${allS?'color:var(--g)':''}">${stepNo}. ${ex.name}<\/span><span class="rpe-pill" style="background:${rpeBg(ex.rpe)};color:${rpeCol(ex.rpe)}">${rpeLbl(ex.rpe)}<\/span><\/div>
+        ${body}
+        <div style="font-size:11px;color:var(--t2);margin:5px 0 6px"><b>${setsTxt}<\/b> · tehty ${done}/${ex.totalSets}<\/div>
         <div style="display:flex;gap:5px;flex-wrap:wrap">`;
       for(let s=1;s<=ex.totalSets;s++){const d=done>=s;h+=`<button class="si-btn${d?' done-s':''}" onclick="clickThSet('${ek}',${s},${ex.totalSets})"><span style="font-size:8px;opacity:.7">S${s}<\/span><span style="font-size:13px">${d?'✓':'·'}<\/span><\/button>`;}
       h+=`<\/div><button class="reset-btn" onclick="resetSets('${ek}','throw')">↺ Nollaa<\/button><\/div>`;
@@ -3632,9 +3730,20 @@ function renderThrow(){
     h+=`<textarea style="width:100%;min-height:50px;font-size:12px;padding:7px;border:1px solid var(--border);border-radius:var(--rs);background:var(--bg);color:var(--text);resize:none;margin-top:6px;font-family:inherit" placeholder="Muistiinpanot..." id="thn_${sess.id}" onchange="set('${nk}',this.value)">${get(nk)||''}<\/textarea>
     <\/div><\/div>`;
   });
+  if(tdrills.length){
+    h+=`<div class="sect">Harjoitteet tänään (Merelän jälkeen)</div>`;
+    tdrills.forEach(function(x0){stepNo++;h+=thDrillHtml(x0,stepNo,tdx);});
+  }
+  stepNo++;
+  const painOpts=function(sd){const cur=get('thpain_'+sd+'_'+tdx);let o='<option value="">–</option>';for(let i=0;i<=10;i++)o+='<option value="'+i+'"'+(cur===i?' selected':'')+'>'+i+'</option>';return '<select onchange="thPain(\''+sd+'\',\''+tdx+'\',this.value)" style="padding:4px;border:1px solid var(--border);border-radius:var(--rs);background:var(--bg);color:var(--text)">'+o+'</select>';};
+  h+=`<div class="str-card"><div style="padding:10px 12px"><div class="ex-name" style="margin-bottom:6px">${stepNo}. Lopuksi</div>
+    <div class="ex-detail" style="margin-bottom:6px">Heittoja yhteensä (summa tehdyistä sarjoista ja harjoitteista): <b>${thTotal}</b>. Voit korjata määrän, jos heitit enemmän tai vähemmän.</div>
+    <div style="display:flex;align-items:center;gap:6px;margin-bottom:8px"><input type="number" min="0" step="1" value="${getThrowVolume(tdx)||''}" placeholder="0" style="width:70px;padding:4px 6px;border:1px solid var(--border);border-radius:var(--rs);background:var(--bg);color:var(--text)" onchange="thVolManual('${tdx}',this.value)"><span style="font-size:12px">heittoa</span></div>
+    <div style="font-size:12px;margin-bottom:4px">Kipu tai jäykkyys 0–10 (0 = ei mitään):</div>
+    <div style="display:flex;gap:14px;font-size:12px;align-items:center">Rysty ${painOpts('bh')} Fore ${painOpts('fh')}</div>
+  </div></div>`;
   if(!isNopeus){
-    const tdx=pageDate();
-    h+=`<div class="sect">🧪 Tekniikkakokeet ja -harjoitteet</div>`;
+    h+=`<div class="sect">Muut harjoitteet ja kokeet</div>`;
     THROW_EXPERIMENTS.forEach(function(x){
       const doneX=get('thx_done_'+x.id), noteX=get('thx_note_'+x.id)||'';
       const early=!doneX&&tdx<x.from;
@@ -3642,7 +3751,7 @@ function renderThrow(){
       <div class="str-body${get('card_thx_'+x.id)===true?' open':''}"><div class="ex-detail" style="margin-bottom:6px">${x.what}</div><ul style="margin:0 0 8px 18px;padding:0;font-size:12px;line-height:1.5">${x.how.map(function(t){return '<li>'+t+'</li>';}).join('')}</ul><div class="ex-detail" style="margin-bottom:6px">${x.rec}</div>
       ${sdExpHtml(x)}
       <textarea style="width:100%;min-height:50px;font-size:12px;padding:7px;border:1px solid var(--border);border-radius:var(--rs);background:var(--bg);color:var(--text);resize:none;font-family:inherit" placeholder="Tulokset..." onchange="set('thx_note_${x.id}',this.value)">${noteX.replace(/</g,'&lt;')}</textarea>
-      <button class="btn btn-out btn-sm" style="width:100%;margin-top:8px" onclick="set('thx_done_${x.id}',${doneX?'null':`'${tdx}'`});renderThrow()">${doneX?'Peru merkintä':'Merkitse tehdyksi'}</button></div></div>`;
+      <button class="btn btn-out btn-sm" style="width:100%;margin-top:8px" onclick="thxToggle('${x.id}')">${doneX===tdx?'Peru merkintä':'Merkitse tehdyksi'}</button></div></div>`;
     });
   }
   h+='<div class="page-spacer"></div>';
