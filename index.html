@@ -851,7 +851,7 @@ function mergeFpData3(remote,local,base){
 }
 // Laitekohtainen käyttöliittymätila (korttien auki/kiinni jne.) ei synkronoidu Gistiin: käynnistyssiivous poistaa sen paikallisesti,
 // mutta se palaisi muuten takaisin Gististä yhdistämisessä (ylimääräisiä versioita ja vanhoja avaimia).
-const FP_LOCAL_ONLY=/^(comp_open_|card_|sets_|putti_today_|sdraw_|thpain_)/;
+const FP_LOCAL_ONLY=/^(comp_open_|card_|sets_|putti_today_|sdraw_|thpain_|pk_kipu_)/;
 function fpStripLocal(d){const o={};Object.keys(d).forEach(function(k){if(!FP_LOCAL_ONLY.test(k))o[k]=d[k];});return o;}
 const SYNC_BASE_KEY='fp_sync_base_v1';
 function getSyncBase(){try{const r=localStorage.getItem(SYNC_BASE_KEY);return r?JSON.parse(r):null;}catch(e){return null;}}
@@ -1125,12 +1125,12 @@ function vacationDayPlan(b,ds){
   const dow=new Date(ds+'T12:00:00').getDay();
   let pk=''; try{pk=' '+pkTargetMin(ds)+' min';}catch(e){}
   const T={1:{s:['voima_loma_a','mob'],ic:'💪',n:'Loma: kevyt salivoima 1 (~40 min) + iltaliikkuvuus (lonkka & rintakehä)'},
-           2:{s:['peruskunto','mob'],ic:'🚶',n:'Loma: aerobinen'+pk+' + iltaliikkuvuus (olkapää & palautuminen)'},
+           2:{s:['peruskunto','mob'],ic:'🚶',n:'Loma: aerobinen'+pk+' (juoksu) + iltaliikkuvuus (olkapää & palautuminen)'},
            3:{s:['lepo'],ic:'🏖️',n:'Loma: vapaa / kävely'},
            4:{s:['voima_loma_b','mob'],ic:'💪',n:'Loma: kevyt salivoima 2 (~40 min) + iltaliikkuvuus (lonkka & rintakehä)'},
-           5:{s:['peruskunto'],ic:'🚶',n:'Loma: aerobinen'+pk},
+           5:{s:['peruskunto'],ic:'🚶',n:'Loma: aerobinen'+pk+' (pyöräily tai kävely)'},
            6:{s:['lepo'],ic:'🏖️',n:'Loma: vapaa / kävely'},
-           0:{s:['peruskunto','mob'],ic:'🚶',n:'Loma: aerobinen'+pk+' + iltaliikkuvuus (olkapää & palautuminen)'}}[dow];
+           0:{s:['peruskunto','mob'],ic:'🚶',n:'Loma: aerobinen'+pk+' (juoksu) + iltaliikkuvuus (olkapää & palautuminen)'}}[dow];
   return {day:b.day,label:b.label,date:ds,sessions:T.s,icon:T.ic,intensity:T.s[0]==='lepo'?'rest':'low',note:T.n};
 }
 const PUTTI_P4_WEEKS=[
@@ -3524,7 +3524,7 @@ function renderSessionPick(){
     voima_a:'8+ toistoa · ~65 min · Kyykky, veto, jalat',
     voima_b:'8+ toistoa · ~65 min · Penkki, veto, olkapäät',
     hermosto:'Box breathing aamu+ilta · 4-6 vk automatisoituu',
-    peruskunto:'Matala teho · 30–45 min · kävely tai pyöräily',
+    peruskunto:'Matala teho · 30–45 min · juoksu (to, su), kävely tai pyöräily',
     testi:'Putti 120 kpl (3 × 10 / etäisyys) + BH/FH-nopeus · tulokset ja vertailu',
     putti:'C1-rutiini · Joka putilla samat 5 vaihetta',
     mob:'Ma/to: lonkka, nilkka & rintakehä · ti/su: olkapää, rintakehä, kyynärvarsi & palautuminen · ~13 min',
@@ -5221,7 +5221,18 @@ function sdTrendHtml(){
 
 // ===== PERUSKUNTO (matala-tehoinen aerobinen pohja) =====
 function pkStart(){return PROGRAM.pkStart;}
+const PK_RUN_FROM='2026-12-17';   // juoksu mukaan peruskuntoon: to 30 min, su 35 -> 45 min (+5 min/vk)
 function pkTargetMin(ds){
+  if(ds>=PK_RUN_FROM){
+    const d=new Date(ds+'T12:00:00'), dow=d.getDay(); let m=30;
+    if(dow===0){
+      const vac=(typeof vacationOf==='function')&&vacationOf(ds);
+      const wk=Math.max(0,Math.floor((d-new Date('2026-12-20T12:00:00'))/604800000));
+      m=vac?35:Math.min(45,35+5*wk);
+    }
+    if(typeof lightWindowOf==='function'&&lightWindowOf(ds))m=Math.max(15,Math.round(m*0.6/5)*5);
+    return m;
+  }
   const days=Math.round((new Date(ds+'T00:00:00')-new Date(pkStart()+'T00:00:00'))/86400000);
   const wk=Math.max(0,Math.floor(days/7));
   return Math.min(45,30+5*wk);
@@ -5243,23 +5254,29 @@ function renderPeruskunto(){
   wkPlan.forEach(function(d){if(d.sessions.includes('peruskunto')){wkDays++;wkTarget+=pkTargetMin(d.date);wkDone+=getPeruskunto(d.date);}});
   let h='<div style="background:#E3F2FD;border-radius:var(--r);padding:12px 14px;margin-bottom:12px">';
   h+='<div style="font-size:14px;font-weight:700;color:#0D47A1">🚶 Peruskunto – matala teho</div>';
-  h+='<div style="font-size:11px;color:#0D47A1;opacity:.85;margin-top:3px;line-height:1.5">Keskusteluvauhti, n. 60–70 % maksimisykkeestä. Reipas kävely tai pyöräily – ei juoksua Vaihe 1:ssä. Ei samana päivänä raskaan voima- tai nopeustreenin kanssa. Jos olet väsynyt, karsi tämä ensimmäisenä.</div>';
+  h+='<div style="font-size:11px;color:#0D47A1;opacity:.85;margin-top:3px;line-height:1.5">Keskusteluvauhti, n. 60–70 % maksimisykkeestä: jos et pysty puhumaan kokonaisia lauseita, hidasta. Juoksu (to ja su), kävely tai pyöräily. Ei samana päivänä raskaan voima- tai nopeustreenin kanssa. Jos nilkka, polvi tai sääri on yli 3/10, vaihda kerta pyöräilyyn tai kävelyyn. Jos olet väsynyt, karsi tämä ensimmäisenä.</div>';
   h+='</div>';
   h+='<div class="card card-p" style="margin-bottom:10px">';
   h+='<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px"><div style="font-size:13px;font-weight:600">Tänään ('+today+')</div><div style="font-size:12px;color:var(--t2)">tavoite <b>'+target+' min</b></div></div>';
   h+='<div class="prog-bar" style="margin-bottom:10px"><div class="prog-fill" style="width:'+pct+'%;background:var(--g)"></div></div>';
   h+='<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px"><input id="pk-min" type="number" min="0" step="5" inputmode="numeric" value="'+(mins||'')+'" placeholder="0" style="width:90px;padding:8px;border-radius:var(--rs);border:1.5px solid var(--border);font-size:18px;font-weight:700;text-align:center;background:var(--bg);color:var(--text)" onchange="setPeruskunto(\''+today+'\',this.value)"><span style="font-size:13px;color:var(--t2)">min tehty'+(mins>=target?' ✓':'')+'</span></div>';
   h+='<div style="display:flex;gap:6px;flex-wrap:wrap">';
-  [['kavely','🚶 Kävely'],['pyora','🚴 Pyöräily'],['muu','Muu matala teho']].forEach(function(t){
+  [['juoksu','🏃 Juoksu'],['kavely','🚶 Kävely'],['pyora','🚴 Pyöräily'],['muu','Muu matala teho']].forEach(function(t){
     const sel=type===t[0];
     h+='<button style="padding:6px 10px;border-radius:20px;border:1.5px solid '+(sel?'var(--bd)':'var(--border)')+';background:'+(sel?'var(--bl)':'transparent')+';color:'+(sel?'var(--bd)':'var(--t2)')+';font-size:11px;cursor:pointer" onclick="setPkType(\''+today+'\',\''+t[0]+'\')">'+t[1]+'</button>';
   });
-  h+='</div></div>';
+  h+='</div>';
+  const feel=get('pk_tuntuma_'+today), pain=get('pk_kipu_'+today);
+  const opt=function(cur){let o='<option value="">–</option>';for(let i=0;i<=10;i++)o+='<option value="'+i+'"'+(cur===i?' selected':'')+'>'+i+'</option>';return o;};
+  h+='<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-top:10px;font-size:12px">Rasittavuus 1–10 <select onchange="set(\'pk_tuntuma_'+today+'\',this.value===\'\'?null:parseInt(this.value,10))" style="padding:4px;border:1px solid var(--border);border-radius:var(--rs);background:var(--bg);color:var(--text)">'+opt(feel)+'</select> Nilkka/polvi/sääri 0–10 <select onchange="set(\'pk_kipu_'+today+'\',this.value===\'\'?null:parseInt(this.value,10))" style="padding:4px;border:1px solid var(--border);border-radius:var(--rs);background:var(--bg);color:var(--text)">'+opt(pain)+'</select></div>';
+  if(typeof pain==='number'&&pain>3)h+='<div style="font-size:12px;color:var(--rd,#c0392b);margin-top:6px">Kipu yli 3/10: vaihda tämä kerta pyöräilyyn tai kävelyyn.</div>';
+  h+='</div>';
+  let runMin=0,otherMin=0; wkDates.forEach(function(dd){const k=dateStr(dd),m2=getPeruskunto(k);if(m2){if(get('pk_tyyppi_'+k)==='juoksu')runMin+=m2;else otherMin+=m2;}});
   h+='<div class="card card-p"><div style="font-size:13px;font-weight:600;margin-bottom:4px">Tämä viikko</div>';
   h+=wkDays>0
-    ? '<div style="font-size:12px;color:var(--t2)">'+wkDone+' / '+wkTarget+' min · '+wkDays+' suunniteltua kertaa</div>'
+    ? '<div style="font-size:12px;color:var(--t2)">'+wkDone+' / '+wkTarget+' min · '+wkDays+' suunniteltua kertaa · juoksua '+runMin+' min, muuta '+otherMin+' min</div>'
     : '<div style="font-size:12px;color:var(--t2)">Tälle viikolle ei ole suunniteltu peruskuntoa (alkaa 26.10.)</div>';
-  h+='<div style="font-size:11px;color:var(--t3);margin-top:6px">Progressio: 30 → 35 → 40 → 45 min (+5 min/vk), sen jälkeen 45 min. Vaihe 3:ssa vain sunnuntaisin ylläpitona.</div></div>';
+  h+='<div style="font-size:11px;color:var(--t3);margin-top:6px">Torstai 30 min juoksu. Sunnuntai 35 → 40 → 45 min (+5 min/vk), sen jälkeen 45 min. Kevennyksessä noin −40 %. Vaihe 3:ssa vain sunnuntaisin ylläpitona.</div></div>';
   h+='<div class="page-spacer"></div>';
   cont.innerHTML=h;
 }
