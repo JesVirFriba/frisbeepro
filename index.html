@@ -3597,8 +3597,15 @@ function thMoves(ex){
 function thCleanDetail(d){return (d||'').replace(/ · (kevennysjakso|kevennys|paluu)[^·]*/g,'');}
 function thPerSet(ex){const m=/(\d+)\/sarja/.exec(ex.detail||'');return m?parseInt(m[1],10):0;}
 function thxCount(id){return parseInt(get('thx_n_'+id),10)||0;}
-function thDrillsToday(date){
-  const due=THROW_EXPERIMENTS.filter(function(x){const dn=get('thx_done_'+x.id);return date>=x.from&&(x.repeat||!dn||dn===date);});
+function thDrillCap(prog){
+  if(prog&&prog.ret)return {cap:10,max:1,why:'Kevennys tai paluu: vain yksi harjoite, enintään noin 10 heittoa.'};
+  if(prog&&prog.ph>=3)return {cap:10,max:1,why:'Nopeusjakso: yksi kevyt harjoite, enintään noin 10 heittoa.'};
+  return {cap:28,max:2,why:''};
+}
+function thSideCount(side){return THROW_EXPERIMENTS.filter(function(x){return x.side===side;}).reduce(function(a,x){return a+thxCount(x.id);},0);}
+function thDrillsToday(date,prog){
+  const lim=thDrillCap(prog);
+  const due=THROW_EXPERIMENTS.filter(function(x){const dn=get('thx_done_'+x.id);return date>=x.from&&(x.repeat||!dn||dn===date)&&((x.n||0)<=lim.cap||dn===date);});
   const s1=due.find(function(x){return x.id==='s1';});
   if(s1)return [s1];
   const pick=function(side){
@@ -3606,7 +3613,14 @@ function thDrillsToday(date){
     const dn=c.find(function(x){return get('thx_done_'+x.id)===date;}); if(dn)return dn;
     let b=null; c.forEach(function(x){if(!b||thxCount(x.id)<thxCount(b.id))b=x;}); return b;
   };
-  return [pick('bh'),pick('fh')].filter(Boolean);
+  let picks=[pick('bh'),pick('fh')].filter(Boolean);
+  const tot=function(a){return a.reduce(function(q,x){return q+(x.n||0);},0);};
+  if(picks.length>lim.max||tot(picks)>lim.cap){
+    const dn2=picks.filter(function(x){return get('thx_done_'+x.id)===date;});
+    if(dn2.length)picks=dn2.slice(0,lim.max);
+    else{picks.sort(function(a,b){return thSideCount(a.side)-thSideCount(b.side)||(a.side==='bh'?-1:1);});picks=[picks[0]];}
+  }
+  return picks;
 }
 function thxToggle(id){
   const d=pageDate(), was=get('thx_done_'+id);
@@ -3652,13 +3666,13 @@ function renderThrow(){
   const modeBg=isNopeus?'var(--pl)':'var(--bl)';
   const modeCol=isNopeus?'var(--pd)':'var(--bd)';
   // Off-season: viikko ja sessiot johdetaan päivästä; tuore kuittausalue (tho_), kesän th_-kuittaukset säilyvät arkistossa
-  let thWk,thNs,thTitle,sessions,thFiltered=false,thNote='',rawPool=null;
+  let thWk,thNs,thTitle,sessions,thFiltered=false,thNote='',rawPool=null,thProg=null;
   if(throwManualWk){
     thWk=throwManualWk; thNs='m'+thWk; sessions=THROW_SESSIONS[thWk]||THROW_SESSIONS[1];
     thTitle=(thWk<=4?'Tekniikkablokki':'Nopeusblokki')+' – viikko '+thWk+' (käsin valittu)';
   }else{
     const prog=throwProgramFor(pageDate(),isNopeus?'nop':isTek?'tek':null);
-    thWk=prog.cw; thNs=prog.ns; thTitle=prog.title; thNote=prog.note;
+    thWk=prog.cw; thNs=prog.ns; thTitle=prog.title; thNote=prog.note; thProg=prog;
     const pool=THROW_SESSIONS[thWk]||THROW_SESSIONS[1];
     sessions=pool; rawPool=pool;
     if(prog.pick&&!throwShowAll){const f=pool.filter(s=>prog.pick.indexOf(s.id.replace(/w\d+$/,''))>=0);if(f.length){sessions=f;thFiltered=true;}}
@@ -3666,7 +3680,7 @@ function renderThrow(){
   }
   const rawSets={}; (rawPool||sessions).forEach(function(sx){rawSets[sx.id]={};sx.exercises.forEach(function(ex0){rawSets[sx.id][ex0.id]=ex0.totalSets;});});
   const tdx=pageDate();
-  const tdrills=isNopeus?[]:thDrillsToday(tdx);
+  const tdrills=isNopeus?[]:thDrillsToday(tdx,thProg);
   let thTotal=0;
   sessions.forEach(function(sx){sx.exercises.forEach(function(ex0){thTotal+=getSets('tho_'+thNs+'_'+sx.id+'_'+ex0.id)*thPerSet(ex0);});});
   tdrills.forEach(function(x0){if(get('thx_done_'+x0.id)===tdx)thTotal+=x0.n||0;});
@@ -3732,12 +3746,14 @@ function renderThrow(){
   });
   if(tdrills.length){
     h+=`<div class="sect">Harjoitteet tänään (Merelän jälkeen)</div>`;
+    const capTxt=thDrillCap(thProg).why; if(capTxt)h+=`<div style="font-size:11px;color:var(--t2);margin:-4px 0 8px">${capTxt}</div>`;
     tdrills.forEach(function(x0){stepNo++;h+=thDrillHtml(x0,stepNo,tdx);});
   }
   stepNo++;
   const painOpts=function(sd){const cur=get('thpain_'+sd+'_'+tdx);let o='<option value="">–</option>';for(let i=0;i<=10;i++)o+='<option value="'+i+'"'+(cur===i?' selected':'')+'>'+i+'</option>';return '<select onchange="thPain(\''+sd+'\',\''+tdx+'\',this.value)" style="padding:4px;border:1px solid var(--border);border-radius:var(--rs);background:var(--bg);color:var(--text)">'+o+'</select>';};
   h+=`<div class="str-card"><div style="padding:10px 12px"><div class="ex-name" style="margin-bottom:6px">${stepNo}. Lopuksi</div>
     <div class="ex-detail" style="margin-bottom:6px">Heittoja yhteensä (summa tehdyistä sarjoista ja harjoitteista): <b>${thTotal}</b>. Voit korjata määrän, jos heitit enemmän tai vähemmän.</div>
+    ${(function(){const wn=getWeekThrowTotal(0),wp=getWeekThrowTotal(-1);return '<div class="ex-detail" style="margin-bottom:6px">Viikko yhteensä: <b>'+wn+'</b> heittoa'+(wp?' (edellinen viikko '+wp+')':'')+'.'+(wp>=50&&wn>wp*1.2?' Viikon määrä on yli 20 % edellistä suurempi: pidä loput päivät kevyinä.':'')+'</div>';})()}
     <div style="display:flex;align-items:center;gap:6px;margin-bottom:8px"><input type="number" min="0" step="1" value="${getThrowVolume(tdx)||''}" placeholder="0" style="width:70px;padding:4px 6px;border:1px solid var(--border);border-radius:var(--rs);background:var(--bg);color:var(--text)" onchange="thVolManual('${tdx}',this.value)"><span style="font-size:12px">heittoa</span></div>
     <div style="font-size:12px;margin-bottom:4px">Kipu tai jäykkyys 0–10 (0 = ei mitään):</div>
     <div style="display:flex;gap:14px;font-size:12px;align-items:center">Rysty ${painOpts('bh')} Fore ${painOpts('fh')}</div>
