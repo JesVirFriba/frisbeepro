@@ -24,7 +24,8 @@ function device(){
   ok('wbSet tallentaa aikaleiman', A.w.eval("wbGet(dateStr(new Date())).t")>0);
   // salaus A
   let r=await A.w.eval("wbEnableEncryption('lyhyt')"); ok('liian lyhyt salasana hylätään', !r.ok);
-  r=await A.w.eval("wbEnableEncryption('salasana-123')"); ok('A: salaus käyttöön (ei vielä Gistissä wb)', r.ok, r.msg);
+  r=await A.w.eval("wbEnableEncryption('salasana-123','salasana-124')"); ok('A: eri toisto hylätään ensimmäisellä kerralla', !r.ok&&/eivät täsmää/.test(r.msg)&&!A.w.eval('wbHasKey()'), r.msg);
+  r=await A.w.eval("wbEnableEncryption('salasana-123','salasana-123')"); ok('A: salaus käyttöön (ei vielä Gistissä wb)', r.ok, r.msg);
   await A.w.eval('gistSave()');
   const g=JSON.parse(gist.content);
   ok('Gistissä salattu wb-kenttä', g.wb&&g.wb.ct&&g.wb.iv&&g.wb.salt);
@@ -32,7 +33,7 @@ function device(){
   // B väärä salasana
   r=await B.w.eval("wbEnableEncryption('väärä-salasana')"); ok('B: väärä salasana hylätään', !r.ok&&/täsmää/.test(r.msg), r.msg);
   ok('B: avainta ei tallennettu väärällä salasanalla', !B.w.eval('wbHasKey()'));
-  r=await B.w.eval("wbEnableEncryption('salasana-123')"); ok('B: oikea salasana', r.ok, r.msg);
+  r=await B.w.eval("wbEnableEncryption('salasana-123','')"); ok('B: oikea salasana (toistoa ei vaadita toisella laitteella)', r.ok, r.msg);
   const wbB=B.w.eval("wbGet(dateStr(new Date()))"); ok('B sai A:n vointitiedot', wbB.sleep===4&&wbB.energy===3&&wbB.mot===5&&wbB.pain===1, JSON.stringify(wbB));
   // B muuttaa myöhemmin -> A saa
   await new Promise(r=>setTimeout(r,800)); B.w.eval("wbSet('energy',2)"); await B.w.eval('gistSave()');
@@ -43,6 +44,8 @@ function device(){
   const ch2=await A.w.eval('gistLoad()'); ok('A pystyy yhä lukemaan C:n jälkeen', A.w.eval("wbGet(dateStr(new Date())).energy")===2);
   ok('C:llä ei ole wb_-dataa selväkielisenä', !C.w.eval("Object.keys(ld()).some(k=>k.indexOf('wb_')===0)"));
   // asetusten tila
+  ok('asetuksissa näytä/piilota ja toisto-kenttä', /wbTogglePass/.test(A.w.eval('document.documentElement.outerHTML'))&&!!A.w.document.getElementById('s-wb-pass2'));
+  A.w.eval('wbTogglePass()'); ok('näytä-nappi vaihtaa kentän tekstiksi', A.w.document.getElementById('s-wb-pass').type==='text'&&A.w.document.getElementById('s-wb-pass2').type==='text'); A.w.eval('wbTogglePass()'); ok('piilota palauttaa salasanakentän', A.w.document.getElementById('s-wb-pass').type==='password');
   ok('asetuksissa tila', /Salaus käytössä/.test(A.w.eval('wbEncStatusHtml()'))&&/Ei käytössä/.test(C.w.eval('wbEncStatusHtml()')));
   console.log(R.join('\n')); const errs=[A,B,C].reduce((n,d)=>n.concat(d.errors),[]); if(errs.length)console.log('ERRORS',errs.slice(0,3)); process.exit(0);
 })().catch(e=>{console.log('VIRHE testi kaatui: '+e.stack);process.exit(1);});
