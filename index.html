@@ -103,6 +103,8 @@ body{font-family:'Barlow',-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe 
 /* CARDS */
 .card{background:var(--card);border-radius:var(--r);margin-bottom:8px;overflow:hidden;box-shadow:0 0 0 1px var(--border)}
 .card-p{padding:13px 15px}
+.wbb{flex:1;min-width:0;width:auto;padding:7px 0;border:1.5px solid var(--border);border-radius:var(--rs);background:var(--bg);color:var(--text);font-size:13px;font-family:inherit;cursor:pointer;-webkit-appearance:none}
+.wbb.on{background:var(--g);border-color:var(--g);color:#fff;font-weight:600}
 /* INPUTS */
 input,select,textarea{font-family:inherit;font-size:15px;color:var(--text);background:var(--bg);border:1.5px solid var(--border);border-radius:var(--rs);padding:9px 11px;width:100%;outline:none;-webkit-appearance:none}
 input:focus,select:focus,textarea:focus{border-color:var(--g);background:var(--card)}
@@ -601,6 +603,14 @@ textarea{resize:none;min-height:65px}
   </div>
   <button class="btn" onclick="saveGistToken()" style="margin-bottom:8px">Tallenna & käynnistä synkronointi</button>
   <div id="gist-status-settings" style="font-size:12px;color:var(--t2);margin-bottom:8px"></div>
+  <div class="field">
+    <div class="label">Vointitietojen salaus (valinnainen)</div>
+    <input id="s-wb-pass" type="password" placeholder="Salasanalause, vähintään 8 merkkiä" autocomplete="off">
+    <div style="font-size:11px;color:var(--t3);margin-top:3px">Kirjoita sama salasanalause jokaisella laitteella kerran. Sitä ei tallenneta eikä lähetetä, ja ilman sitä vointitiedot eivät aukea Gistissä.</div>
+  </div>
+  <button class="btn" onclick="wbEnableEncUi()" style="margin-bottom:8px">Ota salaus käyttöön tällä laitteella</button>
+  <div id="wb-enc-status" style="font-size:12px;color:var(--t2);margin-bottom:8px"></div>
+  <button class="btn btn-out btn-sm" onclick="wbDisableEncUi()" style="margin-bottom:12px;display:none" id="wb-enc-off">Poista salaus tältä laitteelta</button>
   <div style="font-size:12px;color:var(--bd);background:var(--bl);padding:8px 10px;border-radius:var(--rs);margin-bottom:8px;line-height:1.5"><b>Helpoin tapa siirtää:</b> Luo siirto-URL → avaa uusi sovellus → liitä URL osoitekenttään → data siirtyy automaattisesti!</div>
   <button class="btn" onclick="exportToUrl()" style="margin-bottom:8px">🔗 Luo siirto-URL</button>
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px">
@@ -857,6 +867,75 @@ const SYNC_BASE_KEY='fp_sync_base_v1';
 function getSyncBase(){try{const r=localStorage.getItem(SYNC_BASE_KEY);return r?JSON.parse(r):null;}catch(e){return null;}}
 function putSyncBase(d){try{localStorage.setItem(SYNC_BASE_KEY,JSON.stringify(d));}catch(e){console.error('FrisbeePro: sync base write error',e);}}
 
+// ===== Vointitietojen salaus (AES-GCM + PBKDF2). Salasanalause kirjoitetaan itse jokaisella laitteella, sitä ei tallenneta; laitteelle jää vain johdettu avain. =====
+const WB_KEY_LS='fpc_wb_key', WB_SALT_LS='fpc_wb_salt';
+function wbB64(buf){let t='';const a=new Uint8Array(buf);for(let i=0;i<a.length;i++)t+=String.fromCharCode(a[i]);return btoa(t);}
+function wbUnB64(t){const b=atob(t),a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return a;}
+function wbHasKey(){return !!localStorage.getItem(WB_KEY_LS)&&!!localStorage.getItem(WB_SALT_LS);}
+async function wbDeriveRaw(pass,saltB64){
+  const km=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveBits']);
+  return crypto.subtle.deriveBits({name:'PBKDF2',salt:wbUnB64(saltB64),iterations:200000,hash:'SHA-256'},km,256);
+}
+function wbImportKey(rawB64){return crypto.subtle.importKey('raw',wbUnB64(rawB64),'AES-GCM',false,['encrypt','decrypt']);}
+async function wbEncrypt(obj){
+  const key=await wbImportKey(localStorage.getItem(WB_KEY_LS));
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv:iv},key,new TextEncoder().encode(JSON.stringify(obj)));
+  return {v:1,salt:localStorage.getItem(WB_SALT_LS),iv:wbB64(iv),ct:wbB64(ct)};
+}
+async function wbDecryptWith(env,rawB64){
+  try{const key=await wbImportKey(rawB64);const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:wbUnB64(env.iv)},key,wbUnB64(env.ct));return JSON.parse(new TextDecoder().decode(pt));}catch(e){return null;}
+}
+function wbLocalEntries(){const d=ld(),o={};Object.keys(d).forEach(function(k){if(k.indexOf('wb_')===0)o[k]=d[k];});return o;}
+// Avainkohtainen yhdistäminen: uudempi aikaleima (t) voittaa, muuten paikallinen säilyy
+function wbMergeEntries(local,remote){const out=Object.assign({},local);Object.keys(remote||{}).forEach(function(k){const a=out[k],b=remote[k];if(!a||((b&&b.t)||0)>((a&&a.t)||0))out[k]=b;});return out;}
+async function wbApplyRemote(env){   // → true jos paikallinen data muuttui
+  if(!env||!wbHasKey())return false;
+  const dec=await wbDecryptWith(env,localStorage.getItem(WB_KEY_LS)); if(!dec)return false;
+  const d=ld(); let ch=false;
+  Object.keys(dec).forEach(function(k){if(k.indexOf('wb_')!==0)return;const m=wbMergeEntries({[k]:d[k]},{[k]:dec[k]})[k];if(JSON.stringify(m)!==JSON.stringify(d[k])){d[k]=m;ch=true;}});
+  if(ch)sv(d);
+  return ch;
+}
+async function wbFetchRemoteEnv(){
+  const token=getGistToken(),id=getGistId(); if(!token||!id)return {err:'Ei Gist-yhteyttä'};
+  try{
+    const r=await fetch('https://api.github.com/gists/'+id,{headers:{Authorization:'token '+token,'User-Agent':'frisbeepro'}});
+    if(!r.ok)return {err:'Gistin luku epäonnistui'};
+    const gist=await r.json(); const f=gist.files&&gist.files[GIST_FILENAME]; let raw=f&&f.content;
+    if(f&&f.truncated&&f.raw_url){try{const rr=await fetch(f.raw_url);if(rr.ok)raw=await rr.text();}catch(e){}}
+    const parsed=raw?JSON.parse(raw):null; return {env:(parsed&&parsed.wb)||null};
+  }catch(e){return {err:'Verkkovirhe'};}
+}
+async function wbEnableEncryption(pass){   // → {ok,msg}
+  if(!pass||pass.length<8)return {ok:false,msg:'Salasanalauseen pitää olla vähintään 8 merkkiä'};
+  if(!(window.crypto&&crypto.subtle))return {ok:false,msg:'Selain ei tue salausta'};
+  if(!getGistToken()||!getGistId())return {ok:false,msg:'Aseta ensin Gist-token ja käynnistä synkronointi'};
+  const rem=await wbFetchRemoteEnv(); if(rem.err)return {ok:false,msg:rem.err};
+  let salt;
+  if(rem.env){
+    salt=rem.env.salt; const raw=wbB64(await wbDeriveRaw(pass,salt));
+    if(!(await wbDecryptWith(rem.env,raw)))return {ok:false,msg:'Salasana ei täsmää aiemmin asetettuun'};
+    localStorage.setItem(WB_KEY_LS,raw);
+  }else{
+    salt=wbB64(crypto.getRandomValues(new Uint8Array(16)));
+    localStorage.setItem(WB_KEY_LS,wbB64(await wbDeriveRaw(pass,salt)));
+  }
+  localStorage.setItem(WB_SALT_LS,salt);
+  if(rem.env)await wbApplyRemote(rem.env);
+  gistScheduleSave();
+  return {ok:true,msg:rem.env?'Salaus käytössä, tiedot haettu':'Salaus käytössä, ensimmäinen salattu varmuuskopio tehdään hetken kuluttua'};
+}
+function wbDisableEncryption(){localStorage.removeItem(WB_KEY_LS);localStorage.removeItem(WB_SALT_LS);}
+function wbEncStatusHtml(){return wbHasKey()?'<span style="color:var(--gd)">✓ Salaus käytössä tällä laitteella: vointitiedot synkronoituvat salattuina</span>':'<span style="color:var(--t2)">Ei käytössä: vointitiedot pysyvät vain tällä laitteella</span>';}
+async function wbEnableEncUi(){
+  const inp=document.getElementById('s-wb-pass'),el=document.getElementById('wb-enc-status'); if(!inp||!el)return;
+  const pass=inp.value; el.innerHTML='<span style="color:var(--ad)">⏳ Käsitellään...</span>';
+  const r=await wbEnableEncryption(pass); inp.value='';
+  el.innerHTML=r.ok?'<span style="color:var(--gd)">✓ '+r.msg+'</span>':'<span style="color:#E24B4A">⚠ '+r.msg+'</span>';
+}
+function wbDisableEncUi(){if(!confirm('Poistetaanko salaus tältä laitteelta? Gistissä oleva salattu varmuuskopio jää, mutta tämä laite ei enää lue eikä päivitä sitä.'))return;wbDisableEncryption();const el=document.getElementById('wb-enc-status');if(el)el.innerHTML=wbEncStatusHtml();}
+
 async function gistSave(){
   const token=getGistToken();
   if(!token){gistUpdateStatus('idle','Ei tokenia');return;}
@@ -868,7 +947,7 @@ async function gistSave(){
     // Hae ensin Gistin senhetkinen sisältö ja yhdistä se paikalliseen ennen pushia,
     // jotta toisen laitteen sillä välin lisäämät, vain-Gistissä-olevat avaimet eivät katoa.
     let localData=ld();
-    let remoteOk=false;
+    let remoteOk=false, remoteWb=null;
     try{
       const rFetch=await fetch(`https://api.github.com/gists/${id}`,
         {headers:{Authorization:`token ${token}`,'User-Agent':'frisbeepro'}});
@@ -883,6 +962,7 @@ async function gistSave(){
         }
         if(raw){
           const parsed=JSON.parse(raw);
+          remoteWb=(parsed&&parsed.wb)||null;
           if(parsed&&parsed.data){
             const base=getSyncBase();
             // Kolmitieyhdistäminen: tämän laitteen todelliset muutokset voittavat, muu tulee Gististä.
@@ -897,8 +977,11 @@ async function gistSave(){
     }catch(e){remoteOk=false;}
     // Ei sokkokirjoitusta: jos Gistin nykytilaa ei saatu luettua, ei kirjoiteta vanhalla paikallisella datalla yli
     if(!remoteOk){gistUpdateStatus('error','Gistin luku epäonnistui – tallennus yritetään uudelleen');return;}
+    if(wbHasKey())await wbApplyRemote(remoteWb);   // toisen laitteen salatut vointitiedot paikalliseen
     localData=ld();   // aina tuorein paikallinen tila (sisältää yhdistetyn datan ja haun aikana tehdyt muutokset)
     const payload={version:1,updated:new Date().toISOString(),data:fpStripLocal(localData)};
+    if(wbHasKey()){try{payload.wb=await wbEncrypt(wbLocalEntries());}catch(e){if(remoteWb)payload.wb=remoteWb;}}
+    else if(remoteWb)payload.wb=remoteWb;   // ei avainta tällä laitteella: säilytä toisen laitteen salattu data koskemattomana
     const r=await fetch(`https://api.github.com/gists/${id}`,{
       method:'PATCH',
       headers:{Authorization:`token ${token}`,'Content-Type':'application/json','User-Agent':'frisbeepro'},
@@ -932,6 +1015,7 @@ async function gistLoad(){
     if(!raw)return false;
     const parsed=JSON.parse(raw);
     if(!parsed.data||!parsed.updated)return false;
+    const wbCh=(parsed.wb&&wbHasKey())?await wbApplyRemote(parsed.wb):false;
     // Avainkohtainen yhdistäminen: älä koskaan hiljaa pudota avainta joka on vain toisella puolella.
     // Jos molemmilla on sama avain, tuoreempi puoli voittaa juuri sen avaimen kohdalla - mutta
     // kummankin puolen omat, ainutlaatuiset avaimet säilyvät aina riippumatta aikaleimasta.
@@ -950,7 +1034,7 @@ async function gistLoad(){
       return true;
     }
     gistUpdateStatus('saved','Ajan tasalla');
-    return false;
+    return wbCh;
   }catch(e){gistUpdateStatus('error','Latausvirhe');return false;}
 }
 
@@ -967,7 +1051,7 @@ window.addEventListener('beforeunload',()=>{
   if(getGistToken()&&gistStatus!=='saved'){
     const token=getGistToken(),id=getGistId();
     if(token&&id){
-      const payload=JSON.stringify({version:1,updated:new Date().toISOString(),data:ld()});
+      const payload=JSON.stringify({version:1,updated:new Date().toISOString(),data:fpStripLocal(ld())});
       navigator.sendBeacon&&navigator.sendBeacon(`https://api.github.com/gists/${id}`,payload);
     }
   }
@@ -2501,7 +2585,7 @@ function returnWindowOf(ds){
   for(let i=0;i<evs.length;i++){ const e=evs[i];   // paluu kevennysjakson jälkeen
     if(e&&e.type==='kevennys'&&e.dateTo&&e.returnDays!==0){
       const sh=function(n){const d=new Date(e.dateTo+'T12:00:00');d.setDate(d.getDate()+n);return dateStr(d);};
-      const lad=e.dateTo>='2027-01-01'&&!e.returnDays;
+      const lad=e.dateTo>='2026-12-01'&&!e.returnDays;
       const from=sh(1), to=sh(lad?14:(e.returnDays||7)); if(ds>=from&&ds<=to)return Object.assign({from:from,to:to,label:'kevennysjaksolta',skipPutti:true},lad?retStep(from,ds,RET_LADDER_KEV):{});
     } }
   for(let i=0;i<evs.length;i++){ const e=evs[i];
@@ -2982,7 +3066,7 @@ let weekViewOffset = 0;
 // ===== YLIKUORMITUKSEN ESTO: päivittäinen vointi + varoitusvärit (data vain tällä laitteella, avain wb_<pvm>) =====
 // Päätös 15.12.2026: ei yhtä mittaria; yhdistetään kipu, vointi (oma perustaso) ja viikkonousu. Rajat ovat arvioita, ei tutkimuksella varmistettuja.
 function wbGet(d){return get('wb_'+d)||{};}
-function wbSet(k,v){const d=dateStr(new Date());const o=Object.assign({},wbGet(d));if(k==='sick')o.sick=!!v;else{const n=parseInt(v,10);if(isNaN(n))delete o[k];else o[k]=n;}set('wb_'+d,o);renderWeekView();}
+function wbSet(k,v){const d=dateStr(new Date());const o=Object.assign({},wbGet(d));if(k==='sick')o.sick=!!v;else{const n=parseInt(v,10);if(isNaN(n)||o[k]===n)delete o[k];else o[k]=n;}o.t=Date.now();set('wb_'+d,o);renderWeekView();}
 function wbScore(o){return (o&&o.sleep&&o.energy&&o.sore&&o.mot)?(o.sleep+o.energy+(6-o.sore)+o.mot):null;}   // 4–20, korkea = hyvä
 function wbShift(ds,n){const d=new Date(ds+'T12:00:00');d.setDate(d.getDate()+n);return dateStr(d);}
 function wbPain(d){const w=wbGet(d);let m=-1;[w.pain,get('thpain_bh_'+d),get('thpain_fh_'+d),get('pk_kipu_'+d)].forEach(function(x){const n=parseInt(x,10);if(!isNaN(n)&&n>m)m=n;});return m;}
@@ -3011,15 +3095,18 @@ function wbCardHtml(){
   const ds=dateStr(new Date()); const w=wbGet(ds); const sg=loadSignals(ds);
   const col=sg.level==='red'?'#E24B4A':sg.level==='yellow'?'#EF9F27':'#1D9E75';
   const ic=sg.level==='red'?'🔴':sg.level==='yellow'?'🟡':'🟢';
-  const adv=sg.level==='red'?'Kevennys: 7 päivää, heitot −40–50 %, treenikerrat ja lyhyet nopeat sarjat säilyvät, salilla sarjoja −30–40 % samoilla painoilla (8+ toistoa), aerobinen jatkuu. Sairauden oireissa lepää ja lisää kalenteriin Sairaana-loma (paluu 3 vk).':sg.level==='yellow'?'Seuraavat 2–3 päivää heitot −30 %, teho ennallaan, ei Clauden harjoitteita. Tarkista tilanne 3 päivän päästä.':'Ei varoitusmerkkejä. Jatka ohjelman mukaan.';
-  const st='padding:4px 6px;border:1px solid var(--border);border-radius:var(--rs);background:var(--bg);color:var(--text);font-size:12px';
-  const sel=function(k,lab,mn,mx,hint){let o='<option value="">–</option>';for(let i=mn;i<=mx;i++)o+='<option value="'+i+'"'+(w[k]===i?' selected':'')+'>'+i+'</option>';return '<label style="display:flex;flex-direction:column;font-size:11px;color:var(--t2);gap:2px">'+lab+'<select style="'+st+'" onchange="wbSet(\''+k+'\',this.value)">'+o+'</select></label>';};
+  const adv=sg.level==='red'?'Kevennys 7 päivää: heitot −40–50 %, treenikerrat ja lyhyet nopeat sarjat säilyvät, salilla sarjoja −30–40 % samoilla painoilla (8+ toistoa), aerobinen jatkuu. Sairauden oireissa lepää ja lisää kalenteriin Sairaana-loma (paluu 3 vk).':sg.level==='yellow'?'Seuraavat 2–3 päivää heitot −30 %, teho ennallaan, ei Clauden harjoitteita. Tarkista tilanne 3 päivän päästä.':'Jatka ohjelman mukaan.';
+  const row=function(k,lab,mn,mx){let b='';for(let i=mn;i<=mx;i++)b+='<button type="button" class="wbb'+(w[k]===i?' on':'')+'" onclick="wbSet(\''+k+'\','+i+')">'+i+'</button>';return '<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px"><div style="width:92px;flex:none;font-size:12px;color:var(--t2)">'+lab+'</div><div style="display:flex;gap:4px;flex:1;min-width:0">'+b+'</div></div>';};
+  let pb='';for(let i=0;i<=10;i++)pb+='<button type="button" class="wbb'+(w.pain===i?' on':'')+'" style="padding:7px 0;font-size:12px" onclick="wbSet(\'pain\','+i+')">'+i+'</button>';
   const n=[];for(let i=1;i<=16;i++){if(wbScore(wbGet(wbShift(ds,-i)))!=null)n.push(1);}
-  return '<div class="card card-p" id="wb-card" style="margin-bottom:12px;border-left:3px solid '+col+'"><div style="font-size:13px;font-weight:600">'+ic+' Vointi tänään (30 s)</div>'
-   +'<div style="display:flex;flex-wrap:wrap;gap:8px;margin:8px 0">'+sel('sleep','Uni 1–5',1,5)+sel('energy','Energia 1–5',1,5)+sel('sore','Kipeys 1–5',1,5)+sel('mot','Motivaatio 1–5',1,5)+sel('pain','Kipu käsi/olka/selkä 0–10',0,10)+'</div>'
-   +'<label style="font-size:12px;display:flex;align-items:center;gap:6px;margin-bottom:6px"><input type="checkbox" '+(w.sick?'checked ':'')+'onchange="wbSet(\'sick\',this.checked)"> Sairauden oireita</label>'
-   +'<div style="font-size:12px;line-height:1.5"><b>'+(sg.level==='red'?'Punainen':sg.level==='yellow'?'Keltainen':'Vihreä')+'</b>'+(sg.reasons.length?': '+sg.reasons.join(', '):'')+'. '+adv+'</div>'
-   +'<div class="ex-detail" style="margin-top:6px">'+(n.length<7?'Oma perustaso tarkentuu, kun vointia on kirjattu 7+ päivältä ('+n.length+'/7). ':'')+'Sovellus ehdottaa, sinä päätät. Tiedot pysyvät vain tällä laitteella.</div></div>';
+  const lvl=sg.level==='red'?'Punainen':sg.level==='yellow'?'Keltainen':'Vihreä';
+  return '<div class="card card-p" id="wb-card" style="margin-bottom:12px;border-left:3px solid '+col+'"><div style="font-size:13px;font-weight:600;margin-bottom:8px">'+ic+' Vointi tänään</div>'
+   +row('sleep','Uni',1,5)+row('energy','Energia',1,5)+row('mot','Motivaatio',1,5)+row('sore','Lihaskipeys',1,5)
+   +'<div style="font-size:12px;color:var(--t2);margin:8px 0 4px">Kipu käsi / olka / selkä (0–10)</div><div style="display:flex;gap:3px;margin-bottom:8px">'+pb+'</div>'
+   +'<button type="button" class="wbb'+(w.sick?' on':'')+'" style="flex:none;padding:7px 12px;margin-bottom:8px" onclick="wbSet(\'sick\','+(w.sick?'false':'true')+')">Sairauden oireita</button>'
+   +'<div style="font-size:12px;line-height:1.5"><b>'+lvl+'</b>'+(sg.reasons.length?': '+sg.reasons.join(', '):'')+'</div>'
+   +'<details style="margin-top:4px"><summary style="font-size:12px;color:var(--t2);cursor:pointer">Mitä tehdä</summary><div style="font-size:12px;line-height:1.5;margin-top:4px">'+adv+'</div></details>'
+   +'<div class="ex-detail" style="margin-top:6px">Uni, energia, motivaatio: 5 = hyvä. Lihaskipeys: 5 = kovin kipeä. '+(n.length<7?'Perustaso tarkentuu 7+ päivän jälkeen ('+n.length+'/7). ':'')+(wbHasKey()?'Synkronoituu salattuna.':'Tiedot vain tällä laitteella.')+'</div></div>';
 }
 function renderWeekView() {
   const cont = document.getElementById('train-content');
@@ -6761,6 +6848,7 @@ function renderSettings(){
   setV('s-rating',p.rating||919);setV('s-metrix',currentMetrix());
   setV('s-target',p.target||940);setV('s-mtarget',p.metrix_target||960);
   setV('s-bh',p.bh_target||125);setV('s-fh',p.fh_target||110);setV('s-home',p.home||'');
+  const wbE=document.getElementById('wb-enc-status'); if(wbE)wbE.innerHTML=wbEncStatusHtml(); const wbO=document.getElementById('wb-enc-off'); if(wbO)wbO.style.display=wbHasKey()?'':'none';
   // Show token status
   const token=getGistToken();
   const gistEl=document.getElementById('gist-status-settings');
