@@ -20,8 +20,10 @@ function device(){
   // kortti
   const h=A.w.eval('wbCardHtml()'); ok('kortti: napit 1–5 ja ei select-valikoita', /class="wbb/.test(h)&&!/<select/.test(h)&&!/type="checkbox"/.test(h)&&/Sairauden oireita/.test(h)&&/Vointi tänään/.test(h));
   A.w.eval("wbSet('sleep',4)"); A.w.eval("wbSet('sleep',4)"); ok('sama nappi uudelleen tyhjentää arvon', A.w.eval("wbGet(dateStr(new Date())).sleep")===undefined);
-  A.w.eval("wbSet('sleep',4);wbSet('energy',3);wbSet('mot',5);wbSet('sore',2);wbSet('pain',1)");
+  A.w.eval("wbSet('sleep',4);wbSet('energy',3);wbSet('mot',5);wbSet('musc',4);wbSet('pain',1)");
   ok('wbSet tallentaa aikaleiman', A.w.eval("wbGet(dateStr(new Date())).t")>0);
+  ok('lihakset: uusi asteikko ja vanha sore muunnetaan', A.w.eval("wbMusc({musc:4})===4&&wbMusc({sore:2})===4&&wbMusc({sore:5})===1&&wbScore({sleep:4,energy:3,mot:5,musc:4})===16&&wbScore({sleep:4,energy:3,mot:5,sore:2})===16"));
+  ok('kortissa ei enää Lihaskipeys, 5 = paras kaikilla', !/Lihaskipeys/.test(h)&&/Lihakset/.test(h)&&/5 = paras/.test(h));
   // salaus A
   let r=await A.w.eval("wbEnableEncryption('lyhyt')"); ok('liian lyhyt salasana hylätään', !r.ok);
   r=await A.w.eval("wbEnableEncryption('salasana-123','salasana-124')"); ok('A: eri toisto hylätään ensimmäisellä kerralla', !r.ok&&/eivät täsmää/.test(r.msg)&&!A.w.eval('wbHasKey()'), r.msg);
