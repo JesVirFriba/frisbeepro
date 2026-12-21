@@ -605,8 +605,9 @@ textarea{resize:none;min-height:65px}
   <div id="gist-status-settings" style="font-size:12px;color:var(--t2);margin-bottom:8px"></div>
   <div class="field">
     <div class="label">Vointitietojen salaus (valinnainen)</div>
-    <input id="s-wb-pass" type="password" placeholder="Salasanalause, vähintään 8 merkkiä" autocomplete="off">
-    <div style="font-size:11px;color:var(--t3);margin-top:3px">Kirjoita sama salasanalause jokaisella laitteella kerran. Sitä ei tallenneta eikä lähetetä, ja ilman sitä vointitiedot eivät aukea Gistissä.</div>
+    <div style="display:flex;gap:6px;align-items:center"><input id="s-wb-pass" type="password" placeholder="Salasanalause, vähintään 8 merkkiä" autocomplete="off" style="flex:1;min-width:0"><button type="button" id="wb-pass-eye" class="btn btn-out btn-sm" style="flex:none" onclick="wbTogglePass()">Näytä</button></div>
+    <input id="s-wb-pass2" type="password" placeholder="Toista salasanalause (vain ensimmäisellä kerralla)" autocomplete="off" style="margin-top:6px">
+    <div style="font-size:11px;color:var(--t3);margin-top:3px">Kirjoita sama salasanalause jokaisella laitteella kerran. Toisto vaaditaan vain, kun salaus otetaan käyttöön ensimmäistä kertaa; muilla laitteilla salasana tarkistetaan Gististä. Salasanaa ei tallenneta eikä lähetetä, ja ilman sitä vointitiedot eivät aukea Gistissä.</div>
   </div>
   <button class="btn" onclick="wbEnableEncUi()" style="margin-bottom:8px">Ota salaus käyttöön tällä laitteella</button>
   <div id="wb-enc-status" style="font-size:12px;color:var(--t2);margin-bottom:8px"></div>
@@ -907,12 +908,13 @@ async function wbFetchRemoteEnv(){
     const parsed=raw?JSON.parse(raw):null; return {env:(parsed&&parsed.wb)||null};
   }catch(e){return {err:'Verkkovirhe'};}
 }
-async function wbEnableEncryption(pass){   // → {ok,msg}
+async function wbEnableEncryption(pass,pass2){   // → {ok,msg}; pass2 = toisto (tarkistetaan vain ensimmäisellä käyttöönotolla)
   if(!pass||pass.length<8)return {ok:false,msg:'Salasanalauseen pitää olla vähintään 8 merkkiä'};
   if(!(window.crypto&&crypto.subtle))return {ok:false,msg:'Selain ei tue salausta'};
   if(!getGistToken()||!getGistId())return {ok:false,msg:'Aseta ensin Gist-token ja käynnistä synkronointi'};
   const rem=await wbFetchRemoteEnv(); if(rem.err)return {ok:false,msg:rem.err};
   let salt;
+  if(!rem.env&&pass2!==undefined&&pass2!==pass)return {ok:false,msg:'Salasanat eivät täsmää, kirjoita sama salasanalause kahdesti'};
   if(rem.env){
     salt=rem.env.salt; const raw=wbB64(await wbDeriveRaw(pass,salt));
     if(!(await wbDecryptWith(rem.env,raw)))return {ok:false,msg:'Salasana ei täsmää aiemmin asetettuun'};
@@ -930,10 +932,11 @@ function wbDisableEncryption(){localStorage.removeItem(WB_KEY_LS);localStorage.r
 function wbEncStatusHtml(){return wbHasKey()?'<span style="color:var(--gd)">✓ Salaus käytössä tällä laitteella: vointitiedot synkronoituvat salattuina</span>':'<span style="color:var(--t2)">Ei käytössä: vointitiedot pysyvät vain tällä laitteella</span>';}
 async function wbEnableEncUi(){
   const inp=document.getElementById('s-wb-pass'),el=document.getElementById('wb-enc-status'); if(!inp||!el)return;
-  const pass=inp.value; el.innerHTML='<span style="color:var(--ad)">⏳ Käsitellään...</span>';
-  const r=await wbEnableEncryption(pass); inp.value='';
+  const inp2=document.getElementById('s-wb-pass2'); const pass=inp.value; const pass2=inp2?inp2.value:undefined; el.innerHTML='<span style="color:var(--ad)">⏳ Käsitellään...</span>';
+  const r=await wbEnableEncryption(pass,pass2); if(r.ok){inp.value='';if(inp2)inp2.value='';}
   el.innerHTML=r.ok?'<span style="color:var(--gd)">✓ '+r.msg+'</span>':'<span style="color:#E24B4A">⚠ '+r.msg+'</span>';
 }
+function wbTogglePass(){const a=document.getElementById('s-wb-pass'),b=document.getElementById('s-wb-pass2'),t=document.getElementById('wb-pass-eye');if(!a)return;const show=a.type==='password';a.type=show?'text':'password';if(b)b.type=a.type;if(t)t.textContent=show?'Piilota':'Näytä';}
 function wbDisableEncUi(){if(!confirm('Poistetaanko salaus tältä laitteelta? Gistissä oleva salattu varmuuskopio jää, mutta tämä laite ei enää lue eikä päivitä sitä.'))return;wbDisableEncryption();const el=document.getElementById('wb-enc-status');if(el)el.innerHTML=wbEncStatusHtml();}
 
 async function gistSave(){
