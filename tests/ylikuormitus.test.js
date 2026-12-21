@@ -5,8 +5,9 @@ setTimeout(()=>{ console.log(w.eval(`(function(){
  const tryit=(n,f)=>{try{f();}catch(e){R.push('VIRHE '+n+': '+e.message);}};
  tryit('paluuportaat',()=>{
   set('events',[{type:'kevennys',date:'2026-12-07',dateTo:'2026-12-20',throwFactor:0.6,name:'k'},{type:'loma',name:'Sairaana',date:'2027-02-01',dateTo:'2027-02-03'},{type:'kevennys',date:'2027-03-01',dateTo:'2027-03-10',throwFactor:0.6,name:'k2'}]);
-  let r=returnWindowOf('2026-12-22'); ok('joulukuun kevennys: vanha 1 vk paluu ilman porrasta', r&&!r.f&&r.label==='kevennysjaksolta');
-  ok('joulukuu 28.12. ei paluuta', !returnWindowOf('2026-12-28'));
+  let r=returnWindowOf('2026-12-22'); ok('joulukuun kevennys: vk 1/2 kerroin 0.7', r&&r.f===0.7&&r.wk===1&&r.of===2&&r.label==='kevennysjaksolta');
+  r=returnWindowOf('2026-12-29'); ok('joulukuun kevennys: vk 2/2 kerroin 0.85', r&&r.f===0.85&&r.wk===2);
+  ok('joulukuu: 4.1. ei enää paluuta', !returnWindowOf('2027-01-04'));
   r=returnWindowOf('2027-02-05'); ok('sairaus vk 1/3 kerroin 0.6', r&&r.f===0.6&&r.wk===1&&r.of===3);
   r=returnWindowOf('2027-02-12'); ok('sairaus vk 2/3 kerroin 0.75', r&&r.f===0.75&&r.wk===2);
   r=returnWindowOf('2027-02-20'); ok('sairaus vk 3/3 kerroin 0.9', r&&r.f===0.9&&r.wk===3);
