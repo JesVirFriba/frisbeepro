@@ -3069,8 +3069,9 @@ let weekViewOffset = 0;
 // ===== YLIKUORMITUKSEN ESTO: päivittäinen vointi + varoitusvärit (data vain tällä laitteella, avain wb_<pvm>) =====
 // Päätös 15.12.2026: ei yhtä mittaria; yhdistetään kipu, vointi (oma perustaso) ja viikkonousu. Rajat ovat arvioita, ei tutkimuksella varmistettuja.
 function wbGet(d){return get('wb_'+d)||{};}
-function wbSet(k,v){const d=dateStr(new Date());const o=Object.assign({},wbGet(d));if(k==='sick')o.sick=!!v;else{const n=parseInt(v,10);if(isNaN(n)||o[k]===n)delete o[k];else o[k]=n;}o.t=Date.now();set('wb_'+d,o);renderWeekView();}
-function wbScore(o){return (o&&o.sleep&&o.energy&&o.sore&&o.mot)?(o.sleep+o.energy+(6-o.sore)+o.mot):null;}   // 4–20, korkea = hyvä
+function wbSet(k,v){const d=dateStr(new Date());const o=Object.assign({},wbGet(d));if(k==='sick')o.sick=!!v;else{const n=parseInt(v,10);if(isNaN(n)||o[k]===n)delete o[k];else o[k]=n;}if(k==='musc')delete o.sore;o.t=Date.now();set('wb_'+d,o);renderWeekView();}
+function wbMusc(o){return (o&&o.musc)?o.musc:((o&&o.sore)?6-o.sore:null);}   // lihakset 1–5, 5 = ei kipeä (vanha 'sore' 5 = kovin kipeä muunnetaan)
+function wbScore(o){const m=wbMusc(o);return (o&&o.sleep&&o.energy&&m&&o.mot)?(o.sleep+o.energy+m+o.mot):null;}   // 4–20, korkea = hyvä
 function wbShift(ds,n){const d=new Date(ds+'T12:00:00');d.setDate(d.getDate()+n);return dateStr(d);}
 function wbPain(d){const w=wbGet(d);let m=-1;[w.pain,get('thpain_bh_'+d),get('thpain_fh_'+d),get('pk_kipu_'+d)].forEach(function(x){const n=parseInt(x,10);if(!isNaN(n)&&n>m)m=n;});return m;}
 function loadSignals(ds){
@@ -3104,12 +3105,12 @@ function wbCardHtml(){
   const n=[];for(let i=1;i<=16;i++){if(wbScore(wbGet(wbShift(ds,-i)))!=null)n.push(1);}
   const lvl=sg.level==='red'?'Punainen':sg.level==='yellow'?'Keltainen':'Vihreä';
   return '<div class="card card-p" id="wb-card" style="margin-bottom:12px;border-left:3px solid '+col+'"><div style="font-size:13px;font-weight:600;margin-bottom:8px">'+ic+' Vointi tänään</div>'
-   +row('sleep','Uni',1,5)+row('energy','Energia',1,5)+row('mot','Motivaatio',1,5)+row('sore','Lihaskipeys',1,5)
+   +row('sleep','Uni',1,5)+row('energy','Energia',1,5)+row('mot','Motivaatio',1,5)+row('musc','Lihakset',1,5)
    +'<div style="font-size:12px;color:var(--t2);margin:8px 0 4px">Kipu käsi / olka / selkä (0–10)</div><div style="display:flex;gap:3px;margin-bottom:8px">'+pb+'</div>'
    +'<button type="button" class="wbb'+(w.sick?' on':'')+'" style="flex:none;padding:7px 12px;margin-bottom:8px" onclick="wbSet(\'sick\','+(w.sick?'false':'true')+')">Sairauden oireita</button>'
    +'<div style="font-size:12px;line-height:1.5"><b>'+lvl+'</b>'+(sg.reasons.length?': '+sg.reasons.join(', '):'')+'</div>'
    +'<details style="margin-top:4px"><summary style="font-size:12px;color:var(--t2);cursor:pointer">Mitä tehdä</summary><div style="font-size:12px;line-height:1.5;margin-top:4px">'+adv+'</div></details>'
-   +'<div class="ex-detail" style="margin-top:6px">Uni, energia, motivaatio: 5 = hyvä. Lihaskipeys: 5 = kovin kipeä. '+(n.length<7?'Perustaso tarkentuu 7+ päivän jälkeen ('+n.length+'/7). ':'')+(wbHasKey()?'Synkronoituu salattuna.':'Tiedot vain tällä laitteella.')+'</div></div>';
+   +'<div class="ex-detail" style="margin-top:6px">Uni, energia, motivaatio, lihakset: 1 = huono, 5 = paras (lihakset 5 = ei kipeä). Kipu: 0 = ei kipua. '+(n.length<7?'Perustaso tarkentuu 7+ päivän jälkeen ('+n.length+'/7). ':'')+(wbHasKey()?'Synkronoituu salattuna.':'Tiedot vain tällä laitteella.')+'</div></div>';
 }
 function renderWeekView() {
   const cont = document.getElementById('train-content');
