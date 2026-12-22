@@ -6833,6 +6833,9 @@ function vidEl(k){return document.getElementById('vid-v-'+k);}
 function vidFrame(k){const e=vidEl(k);return e?Math.floor(e.currentTime*vidS[k].fps+1e-4):0;}
 function vidMsPerFrame(k){return 1000/(vidS[k].fps*vidS[k].slow);}
 function vidSegMs(k,s){const m=vidS[k].marks;if(m[s.a]==null||m[s.b]==null)return null;return Math.round((m[s.b]-m[s.a])*vidMsPerFrame(k)*10)/10;}
+// Suhteellinen osuus: segmentin ruudut / kokonaisuus (alku→irrotus, muuten takaveto→irrotus). Ei riipu hidastuksesta, siksi vertailukelpoinen myös tuntemattomalla hidastuksella (esim. YouTube-hidastus).
+function vidRefSeg(k){const m=vidS[k].marks; if(m.start!=null&&m.rel!=null)return {a:'start',b:'rel',l:'alku → irrotus'}; if(m.back!=null&&m.rel!=null)return {a:'back',b:'rel',l:'takaveto → irrotus'}; return null;}
+function vidSegPct(k,s,ref){const m=vidS[k].marks; ref=ref||vidRefSeg(k); if(!ref||m[s.a]==null||m[s.b]==null)return null; const tot=m[ref.b]-m[ref.a]; if(!(tot>0))return null; if(m[s.a]<m[ref.a]||m[s.b]>m[ref.b])return null; return Math.round((m[s.b]-m[s.a])/tot*1000)/10;}
 function renderVideoDev(){
   const pane=function(k,title){
     const s=vidS[k];
@@ -6946,14 +6949,27 @@ function vidRefresh(){
       rows+=`<tr><td style="padding:4px 6px 4px 0">${s.l}</td><td style="padding:4px 6px"><b>${f(a)}</b></td><td style="padding:4px 6px"><b>${f(b)}</b></td><td style="padding:4px 0 4px 6px">${d==null?'–':(d>0?'+':'')+String(d).replace('.',',')+' ms'}</td></tr>`;});
     t.innerHTML=`<table style="width:100%;font-size:12px;border-collapse:collapse"><tr style="color:var(--t3);text-align:left"><th style="font-weight:500">Vaihe</th><th style="font-weight:500">A</th><th style="font-weight:500">B</th><th style="font-weight:500">A−B</th></tr>${rows}</table>`
       +`<div style="font-size:11px;color:var(--t3);margin-top:6px">Tarkkuus: yksi ruutu = A ${String(Math.round(vidMsPerFrame('A')*10)/10).replace('.',',')} ms, B ${String(Math.round(vidMsPerFrame('B')*10)/10).replace('.',',')} ms; osumatarkkuus käytännössä ±1–3 ruutua.</div>`
+      +vidPctHtml()
       +(any?`<button class="btn btn-out btn-sm vb" style="margin-top:8px" onclick="vidSave()">Tallenna ajat</button>`:'<div style="font-size:12px;color:var(--t3);margin-top:6px">Merkitse vaiheita molemmista videoista, niin ajat näkyvät tässä.</div>');
   }
   vidSavedRender();
+}
+function vidPctHtml(){
+  const rA=vidRefSeg('A'),rB=vidRefSeg('B'); if(!rA&&!rB)return '';
+  const f=function(x){return x==null?'–':String(x).replace('.',',')+' %';};
+  let rows='';
+  VID_SEG.filter(function(s){return !(s.a==='start'&&s.b==='rel');}).forEach(function(s){
+    const a=vidSegPct('A',s,rA),b=vidSegPct('B',s,rB); if(a==null&&b==null)return;
+    const d=(a!=null&&b!=null)?(Math.round((a-b)*10)/10):null;
+    rows+=`<tr><td style="padding:4px 6px 4px 0">${s.l}</td><td style="padding:4px 6px"><b>${f(a)}</b></td><td style="padding:4px 6px"><b>${f(b)}</b></td><td style="padding:4px 0 4px 6px">${d==null?'–':(d>0?'+':'')+String(d).replace('.',',')+' %-yks.'}</td></tr>`;});
+  if(!rows)return '';
+  return `<div style="font-size:12px;font-weight:700;margin:12px 0 4px">Suhteelliset osuudet</div><table style="width:100%;font-size:12px;border-collapse:collapse"><tr style="color:var(--t3);text-align:left"><th style="font-weight:500">Vaihe</th><th style="font-weight:500">A</th><th style="font-weight:500">B</th><th style="font-weight:500">A−B</th></tr>${rows}</table><div style="font-size:11px;color:var(--t3);margin-top:4px">Osuus koko liikkeestä (A: ${rA?rA.l:'–'}, B: ${rB?rB.l:'–'}). Ei riipu hidastuksesta, joten sopii myös YouTube-hidastusten vertailuun. Vertailu on tarkin, kun molemmista on merkitty samat vaiheet.</div>`;
 }
 function vidSave(){
   const rec={id:Date.now(),date:new Date().toISOString().slice(0,10),a:{lbl:vidS.A.lbl,seg:{}},b:{lbl:vidS.B.lbl,seg:{}}};
   let n=0; VID_SEG.forEach(function(s){const a=vidSegMs('A',s),b=vidSegMs('B',s); if(a!=null){rec.a.seg[s.a+'_'+s.b]=a;n++;} if(b!=null){rec.b.seg[s.a+'_'+s.b]=b;n++;}});
   if(!n)return;
+  rec.a.pct={};rec.b.pct={}; const rA=vidRefSeg('A'),rB=vidRefSeg('B'); VID_SEG.forEach(function(s){const k=s.a+'_'+s.b; const pa=vidSegPct('A',s,rA),pb=vidSegPct('B',s,rB); if(pa!=null&&!(s.a==='start'&&s.b==='rel'))rec.a.pct[k]=pa; if(pb!=null&&!(s.a==='start'&&s.b==='rel'))rec.b.pct[k]=pb;});
   const l=get('video_cmp')||[]; l.unshift(fpClean(rec)); set('video_cmp',l.slice(0,50)); vidSavedRender();
 }
 function vidDel(id){set('video_cmp',(get('video_cmp')||[]).filter(function(r){return r.id!==id;})); vidSavedRender();}
@@ -6963,7 +6979,7 @@ function vidSavedRender(){
   if(!l.length){c.innerHTML='<div style="font-size:12px;color:var(--t3)">Ei tallennettuja vertailuja.</div>';return;}
   const f=function(x){return x==null?'–':String(x).replace('.',',')+' ms';};
   c.innerHTML=l.map(function(r){
-    const lines=VID_SEG.map(function(s){const key=s.a+'_'+s.b,a=r.a&&r.a.seg?r.a.seg[key]:null,b=r.b&&r.b.seg?r.b.seg[key]:null; if(a==null&&b==null)return''; return `<div style="font-size:12px;color:var(--t2)">${s.l}: <b>${f(a)}</b> / <b>${f(b)}</b></div>`;}).join('');
+    const lines=VID_SEG.map(function(s){const key=s.a+'_'+s.b,a=r.a&&r.a.seg?r.a.seg[key]:null,b=r.b&&r.b.seg?r.b.seg[key]:null; if(a==null&&b==null)return''; const pa=r.a&&r.a.pct?r.a.pct[key]:null,pb=r.b&&r.b.pct?r.b.pct[key]:null; const pt=(pa!=null||pb!=null)?' · osuus '+(pa==null?'–':String(pa).replace('.',','))+' / '+(pb==null?'–':String(pb).replace('.',','))+' %':''; return `<div style="font-size:12px;color:var(--t2)">${s.l}: <b>${f(a)}</b> / <b>${f(b)}</b>${pt}</div>`;}).join('');
     return `<div style="border-top:1px solid var(--border);padding:8px 0"><div style="display:flex;justify-content:space-between;gap:8px"><div style="font-size:12px;font-weight:600">${fiDate(r.date)} · ${esc(r.a&&r.a.lbl)} / ${esc(r.b&&r.b.lbl)}</div><button class="btn btn-out btn-sm vb" onclick="vidDel(${+r.id})" aria-label="Poista vertailu">✕</button></div>${lines}</div>`;}).join('');
 }
 function renderChatDev(){
