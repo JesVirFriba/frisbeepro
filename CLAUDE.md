@@ -11,7 +11,7 @@ Tämä tiedosto kertoo sovelluksen säännöt. Henkilökohtaisia tietoja tähän
 - Yksi tiedosto: `index.html` (+ `sw.js`, `manifest.webmanifest`). Julkaistu osoitteessa jesvirfriba.github.io/frisbeepro (GitHub Pages).
 - Data on selaimen localStoragessa avaimella `fp_complete_v1`. Kun kirjoitat dataa selaimessa, käytä live-sovelluksen välilehteä, ei paikallista tiedostoa.
 - Synkronointi Gistillä, avaintason yhdistäminen.
-- Heittoharjoitukset: `THROW_SESSIONS` (viikot 1–4 Tekniikka, viikot 5–8 Nopeus ja ylläpito), `THROW_EXPERIMENTS` (kertakokeet), `throwProgramFor`, `thAdapt`, `renderThrow`. Voimaohjelma: `STR_DATA`.
+- Heittoharjoitukset: `THROW_SESSIONS` (viikot 1–4 Tekniikka, viikot 5–8 Nopeus ja ylläpito), `THROW_EXPERIMENTS` (omat harjoitteet; vain `THROW_FOCUS` näkyy, yksi asia kerrallaan, muut tauolla), `throwProgramFor`, `thAdapt`, `renderThrow`. Voimaohjelma: `STR_DATA`.
 - Voimasääntö: kaikki voimaliikkeet vähintään 8 toistoa, paitsi nopeus-/räjähtävät liikkeet (alle 6).
 - Kisatulosten kirjauksessa täytä aina `pdga_rating` ja `mrating`, koska Kehitys-sivun kaaviot lukevat ne.
 
