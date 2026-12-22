@@ -1,6 +1,7 @@
 process.env.TZ='Europe/Helsinki'; process.env.FAKE_NOW='2026-11-14T10:00:00+02:00'; process.env.GIST_DATA='/home/claude/repo_tests/tests/fixtures/empty.json';
 const {boot,APP}=require('./harness.js'); const {w,errors}=boot(APP);
 setTimeout(()=>{ console.log(w.eval(`(function(){
+ set('putti_phase',4); window.puttiPreviewPhase=null;
  const R=[]; const ok=(n,c,x='')=>R.push((c?'OK   ':'VIRHE')+' '+n+(x?' → '+String(x).slice(0,230):''));
  const tryit=(n,f)=>{try{f();}catch(e){R.push('VIRHE '+n+': '+e.message+' @'+(e.stack||'').split('\\n')[1]);}};
  const add=(ds,n)=>{const d=new Date(ds+'T12:00:00');d.setDate(d.getDate()+n);return dateStr(d);};
