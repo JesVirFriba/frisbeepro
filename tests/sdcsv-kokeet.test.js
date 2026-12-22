@@ -32,5 +32,5 @@ setTimeout(()=>{ console.log(w.eval(`(function(){
    ok('BH ja FH yhteenveto', /BH<\\/b> 113,5/.test(h)||/BH<\\/b> 113/.test(h), h.replace(/<[^>]+>/g,' ').slice(-300));
    ok('tavoiteviiva nopeudelle', /stroke-dasharray/.test(h)); sdTrendSet('m','wob'); h=sdTrendHtml(); ok('vaihtuu wobbleen', /Wobble/.test(h)&&/°/.test(h)); sdTrendSet('f','exp'); h=sdTrendHtml(); ok('kokeet-suodatin: ei vielä eriä', /Ei vielä tarpeeksi/.test(h)); sdTrendSet('f','test'); ok('testit-suodatin: kaavio', /<svg/.test(sdTrendHtml())); sdTrendSet('f','all'); sdTrendSet('m','avg');
    showPg('dev'); renderSpeedDev(); ok('Kehitys → Nopeus sisältää trendit', /Smart Disc -trendit/.test(document.getElementById('dev-content').textContent)); });
- tryit('Tekniikka-sivu: kokeen kortti',()=>{ reset(); showPg('train'); renderThrow(); const t=document.getElementById('train-content').innerHTML; ok('kortissa Smart Disc -ohje', /nimeä erä kokeelle B1/.test(t)); });
+ tryit('Tekniikka-sivu: kokeen kortti',()=>{ reset(); showPg('train'); renderThrow(); const t=document.getElementById('train-content').innerHTML; ok('tauolla olevat kokeet eivät näy sivulla', !/nimeä erä kokeelle/.test(t)); });
  return R.join('\\n'); })()`)); if(errors&&errors.length)console.log('ERRORS',errors.slice(0,3)); process.exit(0); },1500);
