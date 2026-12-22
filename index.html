@@ -191,7 +191,7 @@ textarea{resize:none;min-height:65px}
 .bc{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px}
 .bv{font-size:11px;color:var(--t2);font-weight:600}
 .bb{width:100%;border-radius:3px 3px 0 0;min-height:3px}
-.bl{font-size:8px;color:var(--t3);text-align:center;line-height:1.2;word-break:break-all}
+.bl{font-size:11px;color:var(--t3);text-align:center;line-height:1.2;word-break:break-all}
 /* PUTTI */
 .putti-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px}
 .pd{background:var(--bg);border-radius:var(--rs);padding:9px 7px;text-align:center}
@@ -1117,6 +1117,28 @@ function toggleSubCheck(date, key){
   setDone(date, allDone?1:null);
   renderTrain();
 }
+// Yhden session kuittaus (esim. heittosivun nappi, putin tallennus): ei merkitse koko päivää tehdyksi ennen kuin kaikki päivän sessiot on kuitattu.
+function plannedSessionsOf(date){
+  try{ const e=buildWeekPlan(getWeekDates(weekOffsetOf(new Date(date+'T12:00:00')))).find(x=>x.date===date); return e?e.sessions.filter(s=>s!=='lepo'):null; }catch(err){ return null; }
+}
+function throwKeysFor(date){
+  const pl=plannedSessionsOf(date)||[]; const th=pl.filter(s=>s==='heitto_tek'||s==='heitto_nop');
+  if(trainCtxDate===date&&(trainCtxSession==='heitto_tek'||trainCtxSession==='heitto_nop'))return [trainCtxSession];
+  return th.length?th:['heitto_tek'];
+}
+function sessKeysDone(date,keys){
+  const d=getSubChecks(date); if(Object.keys(d).length===0)return getDone(date);
+  return keys.every(function(k){return !!d[k];});
+}
+function setSessionDone(date,keys,val){
+  keys=[].concat(keys); const all=get('sub_checks')||{}; const d=all[date]||{}; const planned=plannedSessionsOf(date);
+  if(Object.keys(d).length===0&&getDone(date)&&planned)planned.forEach(function(s){d[s]=true;});
+  keys.forEach(function(k){ if(val)d[k]=true; else delete d[k]; });
+  all[date]=d; set('sub_checks',all);
+  const check=(planned&&planned.length)?planned:Object.keys(d);
+  const allDone=check.length>0&&check.every(function(s){return !!d[s];});
+  setDone(date,allDone?1:null);
+}
 
 // Migrate old done_ and kierros_ keys to new format
 function migrateOldKeys(){
@@ -1180,7 +1202,7 @@ const PUTTI_PHASES=[
   {n:1,title:'Vaihe 1 – Rutiinin oppiminen',short:'Rutiinin oppiminen',weeks:'Vk 1–2',freq:'3x viikossa · 20 min',focus:'Vain 4 metriä · 50 puttia · Rutiini joka putilla · Ei väliä meneekö sisään',col:'var(--gl)',tcol:'var(--gd)'},
   {n:2,title:'Vaihe 2 – Vakiinnus',short:'Vakiinnus',weeks:'Vk 3–4',freq:'3x viikossa · 25 min',focus:'4 m ja 8 m vuorotellen · 60 puttia · Kirjaa C1X% · Tavoite yli 85%',col:'var(--bl)',tcol:'var(--bd)'},
   {n:3,title:'Vaihe 3 – Kisapaine',short:'Kisapaine',weeks:'Vk 5–6',freq:'2x viikossa · 20 min',focus:'6 m:stä, 5 puttia sisään peräkkäin ennen lopetusta · Jos missaat → aloita alusta',col:'var(--al)',tcol:'var(--ad)'},
-  {n:4,title:'Vaihe 4 – Range-laajennus (off-season)',short:'Range-laajennus',weeks:'Off-season, 16 vk progressio',freq:'4–5x viikossa · 30–70 min',focus:'Progressiivinen 16 viikon ohjelma (12 vk progressio + 4 vk paine-sarjat) – katso viikkotavoite alta. Joka matka tehdään sekä normaalilla että haaralla (putteja kaksinkertainen määrä). TÄRKEÄÄ: sekoita etäisyydet satunnaiseen järjestykseen (älä lyö kaikkia 4m ensin, sitten 8m jne) – tuntuu vaikeammalta mutta tuottaa tutkitusti pysyvämmän oppimisen. 4 m tehdään aina viimeisenä sarjana (pakko-sisään väsyneenä).',col:'var(--rl)',tcol:'var(--rd)'}
+  {n:4,title:'Vaihe 4 – Range-laajennus (off-season)',short:'Range-laajennus',weeks:'Off-season, 16 vk progressio',freq:'4–5x viikossa · 30–70 min',focus:'Progressiivinen 16 viikon ohjelma (12 vk progressio + 4 vk paine-sarjat) – katso viikkotavoite alta. Joka matka tehdään sekä normaalilla että haaralla (putteja kaksinkertainen määrä). TÄRKEÄÄ: sekoita etäisyydet satunnaiseen järjestykseen (älä lyö kaikkia 4m ensin, sitten 8m jne) – tuntuu vaikeammalta mutta tuottaa tutkitusti pysyvämmän oppimisen. 4 m tehdään aina viimeisenä sarjana (pakko-sisään väsyneenä).',col:'var(--pl)',tcol:'var(--pd)'}
 ];
 
 // Vaihe 4 (off-season) viikkokohtainen progressio, 12 viikkoa 2x6vk-lohkoina (samalla periaatteella kuin Merelän tuotteissa):
@@ -2978,6 +3000,8 @@ function doSwap(a,b){
 
 // Nopea kisatulos
 let qrType = 'viikkokisa';
+(function(){ const b=document.querySelector('button[onclick="openQuickResult()"]'); if(!b)return; b.style.transition='transform .2s,opacity .2s'; let ly=0;
+  window.addEventListener('scroll',function(){ const y=window.scrollY||0; if(y>ly+6&&y>80){b.style.transform='translateY(120px)';b.style.opacity='0';b.style.pointerEvents='none';}else if(y<ly-6||y<=80){b.style.transform='';b.style.opacity='';b.style.pointerEvents='';} ly=y; },{passive:true}); })();
 function openQuickResult(){
   qrType='viikkokisa';
   document.getElementById('qr-score').value='';
@@ -3102,20 +3126,24 @@ function loadSignals(ds){
 }
 function wbCardHtml(){
   const ds=dateStr(new Date()); const w=wbGet(ds); const sg=loadSignals(ds);
+  const wbFilled=wbScore(w)!=null&&w.pain!=null;
   const col=sg.level==='red'?'#E24B4A':sg.level==='yellow'?'#EF9F27':'#1D9E75';
   const ic=sg.level==='red'?'🔴':sg.level==='yellow'?'🟡':'🟢';
   const adv=sg.level==='red'?'Kevennys 7 päivää: heitot −40–50 %, treenikerrat ja lyhyet nopeat sarjat säilyvät, salilla sarjoja −30–40 % samoilla painoilla (8+ toistoa), aerobinen jatkuu. Sairauden oireissa lepää ja lisää kalenteriin Sairaana-loma (paluu 3 vk).':sg.level==='yellow'?'Seuraavat 2–3 päivää heitot −30 %, teho ennallaan, ei Clauden harjoitteita. Tarkista tilanne 3 päivän päästä.':'Jatka ohjelman mukaan.';
   const row=function(k,lab,mn,mx){let b='';for(let i=mn;i<=mx;i++)b+='<button type="button" class="wbb'+(w[k]===i?' on':'')+'" onclick="wbSet(\''+k+'\','+i+')">'+i+'</button>';return '<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px"><div style="width:92px;flex:none;font-size:12px;color:var(--t2)">'+lab+'</div><div style="display:flex;gap:4px;flex:1;min-width:0">'+b+'</div></div>';};
-  let pb='';for(let i=0;i<=10;i++)pb+='<button type="button" class="wbb'+(w.pain===i?' on':'')+'" style="padding:7px 0;font-size:12px" onclick="wbSet(\'pain\','+i+')">'+i+'</button>';
+  let pb='';for(let i=0;i<=10;i++)pb+='<button type="button" class="wbb'+(w.pain===i?' on':'')+'" style="padding:0;min-height:44px;font-size:13px;min-width:44px;flex:0 0 calc((100% - 15px)/6)" onclick="wbSet(\'pain\','+i+')">'+i+'</button>';
   const n=[];for(let i=1;i<=16;i++){if(wbScore(wbGet(wbShift(ds,-i)))!=null)n.push(1);}
   const lvl=sg.level==='red'?'Punainen':sg.level==='yellow'?'Keltainen':'Vihreä';
+  if(wbFilled&&!window.wbExpand){
+    return '<div class="card card-p" id="wb-card" style="margin-bottom:12px;border-left:3px solid '+col+'"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><div style="font-size:13px;line-height:1.4;min-width:0"><b>'+ic+' Vointi tänään '+wbScore(w)+'/20</b> · '+(sg.level==='red'?'Punainen':sg.level==='yellow'?'Keltainen':'Vihreä')+(sg.reasons.length?': '+sg.reasons.join(', '):'')+'</div><button type="button" class="wbb" style="flex:none;padding:0 14px;min-height:44px" onclick="window.wbExpand=true;renderWeekView()">Muokkaa</button></div></div>';
+  }
   return '<div class="card card-p" id="wb-card" style="margin-bottom:12px;border-left:3px solid '+col+'"><div style="font-size:13px;font-weight:600;margin-bottom:8px">'+ic+' Vointi tänään</div>'
    +row('sleep','Uni',1,5)+row('energy','Energia',1,5)+row('mot','Motivaatio',1,5)+row('musc','Lihakset',1,5)
-   +'<div style="font-size:12px;color:var(--t2);margin:8px 0 4px">Kipu käsi / olka / selkä (0–10)</div><div style="display:flex;gap:3px;margin-bottom:8px">'+pb+'</div>'
+   +'<div style="font-size:12px;color:var(--t2);margin:8px 0 4px">Kipu käsi / olka / selkä (0–10)</div><div style="display:flex;flex-wrap:wrap;gap:3px;margin-bottom:8px">'+pb+'</div>'
    +'<button type="button" class="wbb'+(w.sick?' on':'')+'" style="flex:none;padding:7px 12px;margin-bottom:8px" onclick="wbSet(\'sick\','+(w.sick?'false':'true')+')">Sairauden oireita</button>'
    +'<div style="font-size:12px;line-height:1.5"><b>'+lvl+'</b>'+(sg.reasons.length?': '+sg.reasons.join(', '):'')+'</div>'
    +'<details style="margin-top:4px"><summary style="font-size:12px;color:var(--t2);cursor:pointer">Mitä tehdä</summary><div style="font-size:12px;line-height:1.5;margin-top:4px">'+adv+'</div></details>'
-   +'<div class="ex-detail" style="margin-top:6px">Uni, energia, motivaatio, lihakset: 1 = huono, 5 = paras (lihakset 5 = ei kipeä). Kipu: 0 = ei kipua. '+(n.length<7?'Perustaso tarkentuu 7+ päivän jälkeen ('+n.length+'/7). ':'')+(wbHasKey()?'Synkronoituu salattuna.':'Tiedot vain tällä laitteella.')+'</div></div>';
+   +'<div class="ex-detail" style="margin-top:6px">Uni, energia, motivaatio, lihakset: 1 = huono, 5 = paras (lihakset 5 = ei kipeä). Kipu: 0 = ei kipua. '+(n.length<7?'Perustaso tarkentuu 7+ päivän jälkeen ('+n.length+'/7). ':'')+(wbHasKey()?'Synkronoituu salattuna.':'Tiedot vain tällä laitteella.')+'</div>'+(wbFilled?'<button type="button" class="wbb" style="flex:none;padding:0 14px;min-height:44px;margin-top:6px" onclick="window.wbExpand=false;renderWeekView()">Pienennä</button>':'')+'</div>';
 }
 function renderWeekView() {
   const cont = document.getElementById('train-content');
@@ -3137,14 +3165,14 @@ function renderWeekView() {
 
   // Kevennysjakso: ei voimaa eikä nopeustreeniä
   const lwk=weekDates.map(function(d){return lightWindowOf(dateStr(d));}).filter(Boolean)[0];
-  if(lwk) h += `<div class="card card-p" id="light-banner" style="margin-bottom:12px;border-left:3px solid #378ADD"><div style="font-size:13px;font-weight:600">🪶 Kevennysjakso ${lwk.date.slice(8)}.${lwk.date.slice(5,7)}.–${lwk.dateTo.slice(8)}.${lwk.dateTo.slice(5,7)}.</div><div style="font-size:12px;color:var(--t2);margin-top:2px;line-height:1.5">Voima ja nopeustreeni on poistettu. Heitto on kevennetty (−${Math.round((1-(lwk.throwFactor||0.6))*100)} %, ei nopeusheittoja, teho RPE 2–5). Putti, liikkuvuus ja peruskunto normaalisti.</div></div>`;
+  if(lwk) h += `<div class="card card-p" id="light-banner" style="margin-bottom:12px;border-left:3px solid #378ADD"><details><summary style="font-size:13px;font-weight:600;cursor:pointer">🪶 Kevennysjakso ${lwk.date.slice(8)}.${lwk.date.slice(5,7)}.–${lwk.dateTo.slice(8)}.${lwk.dateTo.slice(5,7)}.</summary><div style="font-size:12px;color:var(--t2);margin-top:4px;line-height:1.5">Voima ja nopeustreeni on poistettu. Heitto on kevennetty (−${Math.round((1-(lwk.throwFactor||0.6))*100)} %, ei nopeusheittoja, teho RPE 2–5). Putti, liikkuvuus ja peruskunto normaalisti.</div></details></div>`;
   // Paluuviikko (sairaus/loma): kuormat kevennetty
   { const rwk=lwk?null:weekDates.map(function(d){return returnWindowOf(dateStr(d));}).filter(Boolean)[0];
-    if(rwk) h += `<div class="card card-p" id="return-banner" style="margin-bottom:12px;border-left:3px solid #EF9F27"><div style="font-size:13px;font-weight:600">🤒 Paluuviikko (${rwk.label})</div><div style="font-size:12px;color:var(--t2);margin-top:2px;line-height:1.5">Kuormat on kevennetty: voima −10 % ja −1 sarja, heitto noin −${Math.round((1-(rwk.f||0.7))*100)} % ja nopeusheitot −${Math.round((1-(rwk.sf||0.5))*100)} %${rwk.wk?' (paluuviikko '+rwk.wk+'/'+rwk.of+')':''}, putti-lohkot noin 70 %. Palaa rauhallisesti äläkä hae kovinta vauhtia heti. Jos oireet palaavat, lepää.</div></div>`; }
+    if(rwk) h += `<div class="card card-p" id="return-banner" style="margin-bottom:12px;border-left:3px solid #EF9F27"><details><summary style="font-size:13px;font-weight:600;cursor:pointer">🤒 Paluuviikko (${rwk.label})</summary><div style="font-size:12px;color:var(--t2);margin-top:4px;line-height:1.5">Kuormat on kevennetty: voima −10 % ja −1 sarja, heitto noin −${Math.round((1-(rwk.f||0.7))*100)} % ja nopeusheitot −${Math.round((1-(rwk.sf||0.5))*100)} %${rwk.wk?' (paluuviikko '+rwk.wk+'/'+rwk.of+')':''}, putti-lohkot noin 70 %. Palaa rauhallisesti äläkä hae kovinta vauhtia heti. Jos oireet palaavat, lepää.</div></details></div>`; }
   // Kisakausi 2027: ylläpitopohja, kunnes kausiohjelma (tavoitteet, kisakalenteri, kuormitus) on suunniteltu
   if(dateStr(weekDates[6]) >= PROGRAM.season.from){
     const nComps=(get('events')||[]).filter(function(e){return (e.type==='kisa'||e.type==='viikkokisa')&&e.date>=dateStr(weekDates[0]);}).length;
-    h += `<div class="card card-p" id="season-banner" style="margin-bottom:12px;border-left:3px solid var(--g)"><div style="font-size:13px;font-weight:600">🏆 ${PROGRAM.season.name}</div><div style="font-size:12px;color:var(--t2);margin-top:2px;line-height:1.5">Käytössä on ylläpitopohja. Kausiohjelma (tavoitteet, kisakalenteri ja kuormitus) suunnitellaan erikseen: lisää kisat kalenteriin (tyyppi kisa), niin kisaviikon ohjelma mukautuu.${nComps?' Kalenterissa tulevia kisoja: <b>'+nComps+'</b>.':' Kalenterissa ei ole vielä tulevia kisoja.'}</div></div>`;
+    h += `<div class="card card-p" id="season-banner" style="margin-bottom:12px;border-left:3px solid var(--g)"><details><summary style="font-size:13px;font-weight:600;cursor:pointer">🏆 ${PROGRAM.season.name}</summary><div style="font-size:12px;color:var(--t2);margin-top:4px;line-height:1.5">Käytössä on ylläpitopohja. Kausiohjelma (tavoitteet, kisakalenteri ja kuormitus) suunnitellaan erikseen: lisää kisat kalenteriin (tyyppi kisa), niin kisaviikon ohjelma mukautuu.${nComps?' Kalenterissa tulevia kisoja: <b>'+nComps+'</b>.':' Kalenterissa ei ole vielä tulevia kisoja.'}</div></details></div>`;
   }
 
   if(weekViewOffset===0) h += wbCardHtml();
@@ -3167,7 +3195,7 @@ function renderWeekView() {
   const weekAvg=weekComps.length?Math.round(weekComps.reduce((a,b)=>a+b,0)/weekComps.length):null;
   h += `<div style="display:flex;gap:8px;margin-bottom:12px;align-items:center">
     <div style="flex:1;background:var(--gl);border-radius:var(--rs);padding:8px;text-align:center"><div style="font-size:20px;font-weight:700;color:var(--gd)">${doneCount}/${trainCount}</div><div style="font-size:11px;color:var(--gd);font-weight:500">Treeniä</div></div>
-    <div style="flex:1;background:var(--rl);border-radius:var(--rs);padding:8px;text-align:center"><div style="font-size:20px;font-weight:700;color:var(--rd)">${doneCompCount}/${compCount}</div><div style="font-size:11px;color:var(--rd);font-weight:500">Kisaa${weekAvg?' · '+weekAvg:''}</div></div>
+    <div style="flex:1;background:${compCount?'var(--al)':'var(--bg)'};${compCount?'':'border:0.5px solid var(--border);'}border-radius:var(--rs);padding:8px;text-align:center"><div style="font-size:20px;font-weight:700;color:${compCount?'var(--ad)':'var(--t3)'}">${doneCompCount}/${compCount}</div><div style="font-size:11px;color:${compCount?'var(--ad)':'var(--t3)'};font-weight:500">Kisaa${weekAvg?' · '+weekAvg:''}</div></div>
     <div style="flex:1;background:var(--bg);border:0.5px solid var(--border);border-radius:var(--rs);padding:8px;text-align:center"><div style="font-size:20px;font-weight:700;color:var(--t3)">${restCount}</div><div style="font-size:11px;color:var(--t3);font-weight:500">Lepoa</div></div>
   </div>`;
 
@@ -3287,7 +3315,7 @@ function renderWeekView() {
     h += '</div>';
     { const pi=plan.indexOf(day);
       if(!isPast && !isDone && !compDone && pi>=0 && !swapDayBlock(plan,pi))
-        h += '<div onclick="event.stopPropagation();openSwap(\''+day.date+'\')" role="button" aria-label="Siirrä päivän treeni" style="font-size:15px;color:var(--t2);cursor:pointer;flex-shrink:0;padding:4px 8px;border:1px solid var(--border);border-radius:20px">⇄</div>';
+        h += '<div onclick="event.stopPropagation();openSwap(\''+day.date+'\')" role="button" aria-label="Siirrä päivän treeni" style="font-size:16px;color:var(--t2);cursor:pointer;flex-shrink:0;padding:0;min-width:44px;min-height:44px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;border:1px solid var(--border);border-radius:22px">⇄</div>';
     }
     if(isDone && !isCompDay){
       h += '<div class="done-chip" onclick="event.stopPropagation();setDone(\''+day.date+'\',null);renderTrain()" style="font-size:11px;color:var(--gd);cursor:pointer;flex-shrink:0;padding:3px 7px;border:1px solid var(--g);border-radius:20px">✓ Tehty</div>';
@@ -3849,14 +3877,14 @@ function renderThrow(){
       <div style="font-size:11px;font-weight:700;color:${acrStatus.col}">📊 AC-Ratio (suuntaa-antava) – ${acrStatus.label}</div>
       <div style="font-size:12px;font-weight:700;color:${acrStatus.col}">${acr.ratio!=null?acr.ratio.toFixed(2):'–'}</div>
     </div>
-    <div style="font-size:11px;color:${acrStatus.col};opacity:.85;margin-bottom:6px">Tämä viikko: ${acr.acute} heittoa · Krooninen ka: ${Math.round(acr.chronic)} · Tavoitealue 0.8–1.3 (rajat eivät ole tutkimuksella varmistettuja: katso myös tuntuma, uni ja kivut)</div>
+    <details style="margin-bottom:6px"><summary style="font-size:11px;color:${acrStatus.col};opacity:.85;cursor:pointer">Tämä viikko: ${acr.acute} heittoa</summary><div style="font-size:11px;color:${acrStatus.col};opacity:.85;margin-top:4px">Krooninen ka: ${Math.round(acr.chronic)} · Tavoitealue 0.8–1.3 (rajat eivät ole tutkimuksella varmistettuja: katso myös tuntuma, uni ja kivut)</div></details>
     <div style="display:flex;align-items:center;gap:6px">
       <span style="font-size:11px;color:${acrStatus.col}">Tänään (${todayDs}):</span>
       <input type="number" min="0" step="1" value="${getThrowVolume(todayDs)||''}" placeholder="0" style="width:60px;padding:4px 6px;border:1px solid var(--border);border-radius:var(--rs);background:var(--bg);color:var(--text)" onchange="thVolManual('${todayDs}',this.value)">
       <span style="font-size:11px;color:${acrStatus.col}">heittoa</span>
     </div>
   </div>`;
-  h+=`<div class="wk-scroll" id="throw-wk"></div><div class="sect">${thTitle}</div>${thNote?`<div style="font-size:11px;color:var(--t2);margin:-4px 0 8px">${thNote}</div>`:''}${thFiltered?`<button class="btn btn-out btn-sm" style="width:100%;margin-bottom:10px" onclick="throwShowAll=true;renderThrow()">Näytä muut viikon sessiot</button>`:(throwShowAll&&!throwManualWk?`<button class="btn btn-out btn-sm" style="width:100%;margin-bottom:10px" onclick="throwShowAll=false;renderThrow()">Näytä vain suositeltu sessio</button>`:'')}`
+  h+=`<div class="wk-scroll" id="throw-wk"></div><div class="sect">${thTitle}</div>${thNote?`<details style="margin:-4px 0 8px"><summary style="font-size:11px;color:var(--t2);cursor:pointer">Viikon ohje</summary><div style="font-size:11px;color:var(--t2);margin-top:4px;line-height:1.5">${thNote}</div></details>`:''}${thFiltered?`<button class="btn btn-out btn-sm" style="width:100%;margin-bottom:10px" onclick="throwShowAll=true;renderThrow()">Näytä muut viikon sessiot</button>`:(throwShowAll&&!throwManualWk?`<button class="btn btn-out btn-sm" style="width:100%;margin-bottom:10px" onclick="throwShowAll=false;renderThrow()">Näytä vain suositeltu sessio</button>`:'')}`
   sessions.forEach(sess=>{
     const allDone=sess.exercises.every(e=>getSets('tho_'+thNs+'_'+sess.id+'_'+e.id)>=e.totalSets);
     h+=`<div class="str-card">
@@ -3920,11 +3948,11 @@ function renderThrow(){
   }
   h+='<div class="page-spacer"></div>';
   const throwToday2=pageDate();
-  const throwDone2=getDone(throwToday2);
+  const throwKeys2=throwKeysFor(throwToday2); const throwDone2=sessKeysDone(throwToday2,throwKeys2);
   if(!throwDone2){
-    h+='<div style="padding:0 0 16px"><button onclick="setDone(\''+throwToday2+'\',1);showToast(\'Heittotreeni merkitty tehdyksi ✅\');renderTrain()" style="width:100%;padding:13px;border-radius:var(--r);border:none;background:var(--g);color:#fff;font-size:14px;font-weight:700;cursor:pointer">✓ Merkitse heittotreeni tehdyksi</button></div>';
+    h+='<div style="padding:0 0 16px"><button onclick="setSessionDone(\''+throwToday2+'\','+JSON.stringify(throwKeys2).replace(/"/g,"&quot;")+',true);showToast(\'Heittotreeni merkitty tehdyksi ✅\');renderTrain()" style="width:100%;padding:13px;border-radius:var(--r);border:none;background:var(--g);color:#fff;font-size:14px;font-weight:700;cursor:pointer">✓ Merkitse heittotreeni tehdyksi</button></div>';
   } else {
-    h+='<div style="padding:0 0 16px"><button onclick="setDone(\''+throwToday2+'\',null);renderTrain()" style="width:100%;padding:13px;border-radius:var(--r);border:1.5px solid var(--g);background:var(--gl);color:var(--gd);font-size:14px;font-weight:700;cursor:pointer">✓ Tehty – peruuta</button></div>';
+    h+='<div style="padding:0 0 16px"><button onclick="setSessionDone(\''+throwToday2+'\','+JSON.stringify(throwKeys2).replace(/"/g,"&quot;")+',false);renderTrain()" style="width:100%;padding:13px;border-radius:var(--r);border:1.5px solid var(--g);background:var(--gl);color:var(--gd);font-size:14px;font-weight:700;cursor:pointer">✓ Tehty – peruuta</button></div>';
   }
   cont.innerHTML=h;
   mkWkTabs('throw-wk',thWk,8,'setThrowWk');
@@ -4133,7 +4161,7 @@ function renderStr(){
   const ctxSessId=(mappedSess&&sp.data.some(x=>x.id===mappedSess))?mappedSess:null;
   const strFiltered=!!(ctxSessId&&!strShowAll);
   if(trainCtxDate){h+=`<div style="font-size:11px;color:var(--t2);margin:-4px 0 8px">📅 ${fiDate(trainCtxDate)} · off-season viikko ${Math.max(1,offWeekN(trainCtxDate))}</div>`;}
-  h+=`<div style="font-size:11px;color:var(--t2);margin:0 0 8px">Kirjaa paino ja jokaisen sarjan toistot omaan ruutuunsa. Kun kaikki sarjat yltävät toistoalueen ylärajalle, sovellus ehdottaa seuraavalle viikolle painon nostoa.</div>`;
+  h+=`<details style="margin:0 0 8px"><summary style="font-size:11px;color:var(--t2);cursor:pointer">Ohje kirjaukseen</summary><div style="font-size:11px;color:var(--t2);margin-top:4px;line-height:1.5">Kirjaa paino ja jokaisen sarjan toistot omaan ruutuunsa. Kun kaikki sarjat yltävät toistoalueen ylärajalle, sovellus ehdottaa seuraavalle viikolle painon nostoa.</div></details>`;
   sp.data.forEach(sess=>{
     if(strFiltered&&sess.id!==ctxSessId)return;
     const nSets=(ex)=>sp.cfg(ex).sets;
@@ -4151,7 +4179,7 @@ function renderStr(){
         <span style="color:var(--t3);font-size:12px">${get('card_'+sp.ns+'_'+sp.wk+'_'+sess.id)!==false?'▾':'▸'}</span>
       </div>
       <div class="str-body${get('card_'+sp.ns+'_'+sp.wk+'_'+sess.id)!==false?' open':''}">`;
-    if(sess.note)h+=`<div style="font-size:11px;color:var(--t2);margin:0 0 8px;line-height:1.5">${sess.note}</div>`;
+    if(sess.note)h+=`<details style="margin:0 0 8px"><summary style="font-size:11px;color:var(--t2);cursor:pointer">Session ohje</summary><div style="font-size:11px;color:var(--t2);margin-top:4px;line-height:1.5">${sess.note}</div></details>`;
     let lastGrp=null;
     exs.forEach(ex=>{
       const grpKey=ex.grp||'';
@@ -4170,7 +4198,7 @@ function renderStr(){
         const refText=prev?`Vk${prev.w}: ${prev.pw} ${ex.wunit||'kg'} · ${prev.rr.join(',')}`:'ei edellistä';
         h+=`<div class="weight-row">
           <span style="font-size:12px;color:var(--t2);flex:1">${ex.wlabel||(ex.bw?'Lisäpaino kg (0 = kehonpaino)':'Paino kg')} · ${refText}</span>
-          <input class="weight-in" type="number" min="0" step="0.5" placeholder="0" value="${curW}" onchange="strWeightSet('wt_${wKey}',this.value)" inputmode="decimal">
+          <input class="weight-in" type="number" min="0" step="0.5" placeholder="${(sug&&sug.weight>0)?sug.weight:((prev&&prev.pw>0)?prev.pw:0)}" value="${curW}" onchange="strWeightSet('wt_${wKey}',this.value)" inputmode="decimal">
           <span style="font-size:12px;color:var(--t3)">${ex.wunit||'kg'}</span>
         </div>`;
       }
@@ -4178,7 +4206,7 @@ function renderStr(){
         const nCells=Math.max(c.sets,rr.length);
         let cells='';
         for(let i=0;i<nCells;i++){
-          cells+=`<div style="flex:1 1 0;min-width:44px;max-width:80px;text-align:center"><div style="font-size:11px;color:var(--t3);margin-bottom:2px">${i+1}</div><input class="weight-in rep-in" style="width:100%;box-sizing:border-box;padding:8px 2px" type="number" inputmode="numeric" min="0" max="999" placeholder="${ex.hi}" value="${rr[i]!==undefined?rr[i]:''}"></div>`;
+          cells+=`<div style="flex:1 1 0;min-width:44px;max-width:80px;text-align:center"><div style="font-size:11px;color:var(--t3);margin-bottom:2px">${i+1}</div><input class="weight-in rep-in" style="width:100%;box-sizing:border-box;padding:8px 2px" type="number" inputmode="numeric" min="0" max="999" placeholder="${(prev&&prev.rr&&prev.rr[i]!==undefined)?prev.rr[i]:ex.hi}" value="${rr[i]!==undefined?rr[i]:''}"></div>`;
         }
         h+=`<div class="weight-row ex-reps" data-rkey="${rKey}" data-sets="${c.sets}" style="flex-direction:column;align-items:stretch;gap:6px">
           <div style="display:flex;align-items:center;gap:7px"><span style="font-size:12px;color:var(--t2);flex:1">${ex.time?'Sekunnit / sarja':'Toistot / sarja'} · <span class="rep-cnt">${rr.length}/${c.sets} sarjaa</span></span><button class="rep-add" type="button" aria-label="Lisää sarja" style="border:1px solid var(--border);background:var(--card);color:var(--t2);border-radius:var(--rs);font-size:14px;line-height:1;padding:4px 9px;cursor:pointer">+</button></div>
@@ -4255,19 +4283,19 @@ function renderPuttiTrain(){
   let h='';
 
   // Rutiini
-  h+='<div class=\"card card-p\" style=\"margin-bottom:10px\">';
-  h+='<div style=\"display:flex;align-items:center;gap:8px;margin-bottom:10px\">';
+  h+='<details class=\"card card-p\" style=\"margin-bottom:10px\">';
+  h+='<summary style=\"display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none\">';
   h+='<span style=\"font-size:20px\">🎯</span>';
   h+='<div style=\"flex:1\"><div style=\"font-size:14px;font-weight:600\">Puttausrutiini</div>';
-  h+='<div style=\"font-size:11px;color:var(--t2)\">Tee joka putilla – alle 10 sekuntia</div></div></div>';
-  h+='<div style=\"display:flex;flex-direction:column;gap:5px\">';
+  h+='<div style=\"font-size:11px;color:var(--t2)\">Tee joka putilla – alle 10 sekuntia · napauta nähdäksesi askeleet</div></div></summary>';
+  h+='<div style=\"display:flex;flex-direction:column;gap:5px;margin-top:10px\">';
   steps.forEach((s,i)=>{
     h+='<div style=\"display:flex;align-items:center;gap:10px;padding:7px 10px;background:var(--bg);border-radius:var(--rs)\">';
     h+='<div style=\"width:22px;height:22px;border-radius:50%;background:var(--g);color:#fff;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex-shrink:0\">'+(i+1)+'</div>';
     h+='<div><div style=\"font-size:13px;font-weight:500\">'+s[0]+'</div>';
     h+='<div style=\"font-size:11px;color:var(--t2)\">'+s[1]+'</div></div></div>';
   });
-  h+='</div></div>';
+  h+='</div></details>';
 
   // Vaihevalinnat (esikatselu - ei tallennu ennen vahvistusta)
   h+='<div class=\"sect\">Treeniohjelma – '+(viewPhase===4?'16 viikon off-season-progressio':'6 viikon protokolla')+'</div>';
@@ -4288,7 +4316,7 @@ function renderPuttiTrain(){
   h+='<div style=\"background:'+ph.col+';border-radius:var(--r);padding:13px 14px;margin-bottom:12px\">';
   h+='<div style=\"font-size:13px;font-weight:700;color:'+ph.tcol+';margin-bottom:2px\">'+ph.title+'</div>';
   h+='<div style=\"font-size:11px;color:'+ph.tcol+';opacity:.8;margin-bottom:8px\">'+ph.weeks+' · '+ph.freq+'</div>';
-  h+='<div style=\"font-size:12px;color:'+ph.tcol+';line-height:1.6\">'+ph.focus+'</div>';
+  h+='<details><summary style=\"font-size:11px;color:'+ph.tcol+';cursor:pointer\">Lisätiedot</summary><div style=\"font-size:12px;color:'+ph.tcol+';line-height:1.6;margin-top:4px\">'+ph.focus+'</div></details>';
   if(viewPhase===4){
     const pd=puttiDataFor(pageDate(),putWk);
     const perSess=Object.values(pd.mix).reduce((a,b)=>a+b,0);
@@ -4576,7 +4604,7 @@ function renderPuttiTrain(){
       sessions2.push(sess);
       set('putti_sessions',sessions2);
       setPuttiSarjat(today3,[]);
-      setDone(today3,1);
+      setSessionDone(today3,'putti',true);
       renderTrain();
     }
     sarjaSaveSessBtn.addEventListener('click',saveSessFromSarjat);
@@ -4775,7 +4803,7 @@ function puttiTallySave(day){
   const ss=get('putti_sessions')||[]; ss.push(sess); set('putti_sessions',ss);
   keys.forEach(function(k){const p=k.split('|');puttiTSet(day,p[0],p[1],'');});
   const sq=get('putti_tally_seq')||{}; sq[day]=puttiSeq(day)+1; set('putti_tally_seq',sq);
-  setPuttiSarjat(day,[]); setDone(day,1); renderTrain();
+  setPuttiSarjat(day,[]); setSessionDone(day,'putti',true); renderTrain();
 }
 // ===== Putti: kausiarkisto =====
 // Arkistoidut sessiot merkitään kentällä kausi ('2026') eivätkä näy tilastoissa tai historiassa; raakadata säilyy (poisto palaisi toisen laitteen synkronoinnista).
@@ -4849,7 +4877,7 @@ function savePutti(){
   const s=get('putti_sessions')||[];s.push(sess);set('putti_sessions',s);
   // Auto-mark training day as done
   const sessDate=v('pt-date')||dateStr(new Date());
-  setDone(sessDate,1);
+  setSessionDone(sessDate,'putti',true);
   flash('pt-msg');setTimeout(()=>{closeM('m-putti-sess');renderTrain()},700);
 }
 function delPutti(id){set('putti_sessions',(get('putti_sessions')||[]).filter(s=>s.id!==id));renderTrain()}
@@ -5347,18 +5375,18 @@ function sdTrendHtml(){
   let lo=Math.min.apply(null,vals),hi=Math.max.apply(null,vals); if(hi-lo<1){hi+=1;lo-=1;} const pad=(hi-lo)*0.1;lo-=pad;hi+=pad;
   const n=list.length; const X=i=>L+(n<2?iw/2:i*iw/(n-1)); const Y=v=>T+ih-(v-lo)/(hi-lo)*ih;
   let svg=`<svg viewBox="0 0 ${W} ${H}" style="width:100%;overflow:visible" role="img" aria-label="${m[1]}, kehitys erien yli">`;
-  for(let k=0;k<=3;k++){const v=lo+(hi-lo)*k/3,y=Y(v);svg+=`<line x1="${L}" y1="${y.toFixed(1)}" x2="${W-R}" y2="${y.toFixed(1)}" style="stroke:var(--border)" stroke-width="0.6"/><text x="${L-4}" y="${(y+3).toFixed(1)}" text-anchor="end" font-size="9" style="fill:var(--t3)">${sdFmt(v,m[0]==='adv'||m[0]==='avg'||m[0]==='max'?0:1)}</text>`;}
+  for(let k=0;k<=3;k++){const v=lo+(hi-lo)*k/3,y=Y(v);svg+=`<line x1="${L}" y1="${y.toFixed(1)}" x2="${W-R}" y2="${y.toFixed(1)}" style="stroke:var(--border)" stroke-width="0.6"/><text x="${L-4}" y="${(y+3).toFixed(1)}" text-anchor="end" font-size="11" style="fill:var(--t3)">${sdFmt(v,m[0]==='adv'||m[0]==='avg'||m[0]==='max'?0:1)}</text>`;}
   const col={bh:'var(--bd)',fh:'var(--pd)'};
   ['bh','fh'].forEach(function(sd){if(tg[sd]!==undefined)svg+=`<line x1="${L}" y1="${Y(tg[sd]).toFixed(1)}" x2="${W-R}" y2="${Y(tg[sd]).toFixed(1)}" style="stroke:${col[sd]}" stroke-width="0.8" stroke-dasharray="4 3" opacity="0.6"/>`;});
   ['bh','fh'].forEach(function(sd){
     const pp=pts.filter(p=>p.s.side===sd); if(!pp.length)return;
     if(pp.length>1)svg+=`<polyline points="${pp.map(p=>X(p.i).toFixed(1)+','+Y(p.v).toFixed(1)).join(' ')}" fill="none" style="stroke:${col[sd]}" stroke-width="1.8" stroke-linejoin="round"/>`;
     pp.forEach(p=>{svg+=`<circle cx="${X(p.i).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="3" style="fill:${col[sd]}"/>`;});
-    const last=pp[pp.length-1];svg+=`<text x="${Math.min(X(last.i),W-R-12).toFixed(1)}" y="${(Y(last.v)-6).toFixed(1)}" text-anchor="middle" font-size="9" font-weight="700" style="fill:${col[sd]}">${sdFmt(last.v)}</text>`;
+    const last=pp[pp.length-1];svg+=`<text x="${Math.min(X(last.i),W-R-12).toFixed(1)}" y="${(Y(last.v)-6).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="700" style="fill:${col[sd]}">${sdFmt(last.v)}</text>`;
   });
   // päivämääräakseli: ensimmäinen, viimeinen ja päivän vaihtumiskohtia, enintään 6
   const ticks=[];list.forEach((s,i)=>{if(i===0||s.date!==list[i-1].date)ticks.push(i);});
-  const step=Math.ceil(ticks.length/6); ticks.filter((t,j)=>j%step===0).forEach(i=>{svg+=`<text x="${X(i).toFixed(1)}" y="${H-8}" text-anchor="middle" font-size="9" style="fill:var(--t3)">${fiDate(list[i].date)}</text>`;});
+  const step=Math.ceil(ticks.length/6); ticks.filter((t,j)=>j%step===0).forEach(i=>{svg+=`<text x="${X(i).toFixed(1)}" y="${H-8}" text-anchor="middle" font-size="11" style="fill:var(--t3)">${fiDate(list[i].date)}</text>`;});
   svg+='</svg>';
   h+=svg;
   const sm=(sd)=>{const pp=pts.filter(p=>p.s.side===sd);if(pp.length<1)return '';const f=pp[0].v,l=pp[pp.length-1].v;return `<b style="color:${col[sd]}">${sd.toUpperCase()}</b> ${sdFmt(f)} → ${sdFmt(l)} ${m[2]}${pp.length>1?' ('+(l-f>0?'+':'')+sdFmt(l-f)+')':''}`;};
@@ -6407,9 +6435,9 @@ function renderRatingDev(){
     const kisaLine=kisaArr.length>=2?kisaArr.map((p,i)=>(i===0?'M':'L')+dateToX(p.date).toFixed(1)+','+ratingToY(p.rating).toFixed(1)).join(' '):'';
     let svg='<div class="chart-wrap" style="padding:12px 14px"><div style="font-size:13px;font-weight:600;margin-bottom:10px">📈 Rating-kehitys – koko kausi<\/div>';
     svg+='<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;overflow:visible">';
-    yLabels.forEach(r=>{const y=ratingToY(r);svg+='<line x1="'+PL+'" y1="'+y.toFixed(1)+'" x2="'+(W-PR)+'" y2="'+y.toFixed(1)+'" stroke="var(--border)" stroke-width="0.5"/><text x="'+(PL-4)+'" y="'+(y+4).toFixed(1)+'" text-anchor="end" font-size="9" fill="var(--t2)">'+r+'<\/text>';});
-    if(TARGET>=minR&&TARGET<=maxR)svg+='<line x1="'+PL+'" y1="'+tY.toFixed(1)+'" x2="'+(W-PR)+'" y2="'+tY.toFixed(1)+'" stroke="#1D9E75" stroke-width="1" stroke-dasharray="4,3"/><text x="'+(W-PR+2)+'" y="'+(tY+4).toFixed(1)+'" font-size="8" fill="#1D9E75">960<\/text>';
-    if(PDGA>=minR&&PDGA<=maxR)svg+='<line x1="'+PL+'" y1="'+pdgaY.toFixed(1)+'" x2="'+(W-PR)+'" y2="'+pdgaY.toFixed(1)+'" stroke="#999" stroke-width="0.8" stroke-dasharray="3,3"/><text x="'+(W-PR+2)+'" y="'+(pdgaY+4).toFixed(1)+'" font-size="8" fill="#999">919<\/text>';
+    yLabels.forEach(r=>{const y=ratingToY(r);svg+='<line x1="'+PL+'" y1="'+y.toFixed(1)+'" x2="'+(W-PR)+'" y2="'+y.toFixed(1)+'" stroke="var(--border)" stroke-width="0.5"/><text x="'+(PL-4)+'" y="'+(y+4).toFixed(1)+'" text-anchor="end" font-size="11" fill="var(--t2)">'+r+'<\/text>';});
+    if(TARGET>=minR&&TARGET<=maxR)svg+='<line x1="'+PL+'" y1="'+tY.toFixed(1)+'" x2="'+(W-PR)+'" y2="'+tY.toFixed(1)+'" stroke="#1D9E75" stroke-width="1" stroke-dasharray="4,3"/><text x="'+(W-PR+2)+'" y="'+(tY+4).toFixed(1)+'" font-size="11" fill="#1D9E75">960<\/text>';
+    if(PDGA>=minR&&PDGA<=maxR)svg+='<line x1="'+PL+'" y1="'+pdgaY.toFixed(1)+'" x2="'+(W-PR)+'" y2="'+pdgaY.toFixed(1)+'" stroke="#999" stroke-width="0.8" stroke-dasharray="3,3"/><text x="'+(W-PR+2)+'" y="'+(pdgaY+4).toFixed(1)+'" font-size="11" fill="#999">919<\/text>';
     if(harjLine)svg+='<path d="'+harjLine+'" fill="none" stroke="#378ADD" stroke-width="1.5" stroke-linejoin="round"/>';
     if(kisaLine)svg+='<path d="'+kisaLine+'" fill="none" stroke="#E24B4A" stroke-width="1.5" stroke-linejoin="round"/>';
     harj.forEach(p=>{const x=dateToX(p.date).toFixed(1),y=ratingToY(p.rating).toFixed(1);svg+='<circle cx="'+x+'" cy="'+y+'" r="4" fill="#378ADD" stroke="white" stroke-width="1.5"><title>'+p.date+' · '+p.name+' · '+p.rating+'<\/title><\/circle>';});
@@ -6440,8 +6468,8 @@ function renderRatingDev(){
     const yLabels2=[minR2,Math.round(minR2+rng2*0.5),maxR2];
     let svg2='<div class="chart-wrap" style="padding:12px 14px;margin-top:8px"><div style="font-size:13px;font-weight:600;margin-bottom:10px">📊 PDGA-rating kehitys<\/div>';
     svg2+='<svg viewBox="0 0 '+W2+' '+H2+'" style="width:100%;overflow:visible">';
-    yLabels2.forEach(r=>{const y=ratingToY2(r);svg2+='<line x1="'+PL2+'" y1="'+y.toFixed(1)+'" x2="'+(W2-PR2)+'" y2="'+y.toFixed(1)+'" stroke="var(--border)" stroke-width="0.5"/><text x="'+(PL2-4)+'" y="'+(y+4).toFixed(1)+'" text-anchor="end" font-size="9" fill="var(--t2)">'+r+'<\/text>';});
-    if(TARGET2>=minR2&&TARGET2<=maxR2)svg2+='<line x1="'+PL2+'" y1="'+tY2.toFixed(1)+'" x2="'+(W2-PR2)+'" y2="'+tY2.toFixed(1)+'" stroke="#1D9E75" stroke-width="1" stroke-dasharray="4,3"/><text x="'+(W2-PR2+2)+'" y="'+(tY2+4).toFixed(1)+'" font-size="8" fill="#1D9E75">940<\/text>';
+    yLabels2.forEach(r=>{const y=ratingToY2(r);svg2+='<line x1="'+PL2+'" y1="'+y.toFixed(1)+'" x2="'+(W2-PR2)+'" y2="'+y.toFixed(1)+'" stroke="var(--border)" stroke-width="0.5"/><text x="'+(PL2-4)+'" y="'+(y+4).toFixed(1)+'" text-anchor="end" font-size="11" fill="var(--t2)">'+r+'<\/text>';});
+    if(TARGET2>=minR2&&TARGET2<=maxR2)svg2+='<line x1="'+PL2+'" y1="'+tY2.toFixed(1)+'" x2="'+(W2-PR2)+'" y2="'+tY2.toFixed(1)+'" stroke="#1D9E75" stroke-width="1" stroke-dasharray="4,3"/><text x="'+(W2-PR2+2)+'" y="'+(tY2+4).toFixed(1)+'" font-size="11" fill="#1D9E75">940<\/text>';
     if(pdgaLine2)svg2+='<path d="'+pdgaLine2+'" fill="none" stroke="#7B5EA7" stroke-width="1.5" stroke-linejoin="round"/>';
     pdgaPoints.forEach(p=>{const x=dateToX2(p.date).toFixed(1),y=ratingToY2(p.rating).toFixed(1);svg2+='<circle cx="'+x+'" cy="'+y+'" r="5" fill="#7B5EA7" stroke="white" stroke-width="1.5"><title>'+p.date+' · PDGA '+p.rating+'<\/title><\/circle>';});
     svg2+='<\/svg>';
@@ -6576,12 +6604,12 @@ function renderRatingDev(){
     svg3+='<svg viewBox="0 0 '+W3+' '+H3+'" style="width:100%;overflow:visible">';
     // 70% tavoiteviiva
     svg3+='<line x1="'+PL3+'" y1="'+target70Y.toFixed(1)+'" x2="'+(W3-PR3)+'" y2="'+target70Y.toFixed(1)+'" stroke="#1D9E75" stroke-width="1" stroke-dasharray="4,3"/>';
-    svg3+='<text x="'+(W3-PR3+2)+'" y="'+(target70Y+4).toFixed(1)+'" font-size="8" fill="#1D9E75">70%</text>';
+    svg3+='<text x="'+(W3-PR3+2)+'" y="'+(target70Y+4).toFixed(1)+'" font-size="11" fill="#1D9E75">70%</text>';
     // Grid
     [mn3, Math.round(mn3+rng3/2), mx3].forEach(p=>{
       const y=yF(p);
       svg3+='<line x1="'+PL3+'" y1="'+y.toFixed(1)+'" x2="'+(W3-PR3)+'" y2="'+y.toFixed(1)+'" stroke="var(--border)" stroke-width="0.5"/>';
-      svg3+='<text x="'+(PL3-4)+'" y="'+(y+4).toFixed(1)+'" text-anchor="end" font-size="9" fill="var(--t2)">'+p+'%</text>';
+      svg3+='<text x="'+(PL3-4)+'" y="'+(y+4).toFixed(1)+'" text-anchor="end" font-size="11" fill="var(--t2)">'+p+'%</text>';
     });
     // Viiva
     svg3+='<path d="'+line+'" fill="none" stroke="#1D9E75" stroke-width="2" stroke-linejoin="round"/>';
