@@ -45,4 +45,23 @@ tryit('vaihtaminen muille välilehdille ja takaisin ei kaada',()=>{
   w.eval("showPg('dev');devTab('video',null);devTab('rating',null);devTab('video',null);devTab('chat',null)");
   ok('ei virheitä', errors.length===0, errors.join('|'));
 });
+tryit('Suhteelliset osuudet (ei riipu hidastuksesta)',()=>{
+  const {w,errors}=boot();
+  w.eval("showPg('dev');devTab('video',null)");
+  // A: 240 fps (30/8), B: tuntematon hidastus mutta sama liike puolella nopeudella: ruutuja kaksinkertaisesti
+  w.eval("vidS.A.fps=30;vidS.A.slow=8;vidS.B.fps=30;vidS.B.slow=1;vidS.A.marks={start:0,back:100,foot:172,rel:200};vidS.B.marks={start:0,back:200,foot:344,rel:400};vidRefresh()");
+  const fa=w.eval("vidSegPct('A',VID_SEG[2])"), fb=w.eval("vidSegPct('B',VID_SEG[2])");
+  ok('foot→rel A 14 % ', fa===14, fa); ok('B sama osuus 14 %', fb===14, fb);
+  ok('ref = alku→irrotus', w.eval("vidRefSeg('A').a")==='start');
+  w.eval("vidS.A.marks={back:100,foot:172,rel:200};vidRefresh()");
+  ok('ilman alkua ref = takaveto→irrotus', w.eval("vidRefSeg('A').a")==='back');
+  ok('takaveto→kontakti 72 %', w.eval("vidSegPct('A',VID_SEG[1])")===72, w.eval("vidSegPct('A',VID_SEG[1])"));
+  ok('segmentti ref:n ulkopuolella → null', w.eval("vidSegPct('A',VID_SEG[0])")===null);
+  ok('osuustaulukko näkyy', /Suhteelliset osuudet/.test(w.document.getElementById('vid-tbl').textContent));
+  w.eval("vidSave()");
+  const sv=JSON.parse(w.localStorage.getItem('fp_complete_v1')).video_cmp;
+  ok('tallennettu osuus', sv&&sv[0].a.pct&&sv[0].a.pct.back_foot===72, JSON.stringify(sv&&sv[0].a.pct));
+  ok('listassa osuus', /osuus 72/.test(w.document.getElementById('vid-saved').textContent));
+  ok('ei virheitä', errors.length===0, errors.join('|'));
+});
 console.log(R.join('\n')); process.exit(0);
