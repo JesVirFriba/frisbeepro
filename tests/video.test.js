@@ -24,15 +24,15 @@ tryit('Video-välilehti piirtyy ja laskee ajat',()=>{
   ok('ei tallennettuja vertailuja', /Ei tallennettuja vertailuja/.test(t()));
   // A: 240 fps kuvaus (tiedosto 30 fps, hidastus 8) → 1 ruutu = 4,17 ms; B: 60 fps normaali → 16,67 ms
   w.eval("vidS.A.fps=30;vidS.A.slow=8;vidS.B.fps=60;vidS.B.slow=1;vidS.A.marks={back:100,foot:172,rel:200};vidS.B.marks={back:50,foot:62,rel:70};vidRefresh()");
-  const a=w.eval("vidSegMs('A',VID_SEG[1])"), b=w.eval("vidSegMs('B',VID_SEG[1])");
-  ok('A takaveto→kontakti 72 ruutua = 300 ms', a===300, a); ok('B 12 ruutua = 200 ms', b===200, b);
-  ok('foot→rel A 28 ruutua = 116,7 ms', w.eval("vidSegMs('A',VID_SEG[2])")===116.7, w.eval("vidSegMs('A',VID_SEG[2])"));
+  const a=w.eval("vidSegMs('A',VID_SEG[3])"), b=w.eval("vidSegMs('B',VID_SEG[3])");
+  ok('A kontakti→takaveto 72 ruutua = -300 ms (takaveto ensin)', a===-300, a); ok('B 12 ruutua = -200 ms', b===-200, b);
+  ok('foot→rel A 28 ruutua = 116,7 ms', w.eval("vidSegMs('A',VID_SEG[1])")===116.7, w.eval("vidSegMs('A',VID_SEG[1])"));
   ok('puuttuva merkintä → null', w.eval("vidSegMs('A',VID_SEG[0])")===null);
-  ok('taulukossa ero A−B', /\+100 ms/.test(w.document.getElementById('vid-tbl').textContent), w.document.getElementById('vid-tbl').textContent);
+  ok('taulukossa ero A−B', /-100 ms/.test(w.document.getElementById('vid-tbl').textContent), w.document.getElementById('vid-tbl').textContent);
   ok('nimi muokkaa tilaa', (w.eval("vidS.A.lbl='<b>x</b>';vidS.A.lbl")==='<b>x</b>'));
   w.eval("vidSave()");
   const sv=JSON.parse(w.localStorage.getItem('fp_complete_v1')).video_cmp;
-  ok('tallennus: 1 vertailu, vain lukuja ja nimet', sv&&sv.length===1&&sv[0].a.seg.back_foot===300&&sv[0].b.seg.back_foot===200, JSON.stringify(sv));
+  ok('tallennus: 1 vertailu, vain lukuja ja nimet', sv&&sv.length===1&&sv[0].a.seg.foot_back===-300&&sv[0].b.seg.foot_back===-200, JSON.stringify(sv));
   ok('tallennettu nimi ei sisällä <', !/</.test(JSON.stringify(sv)));
   ok('listassa näkyy ja nimi escapattu', /300 ms/.test(w.document.getElementById('vid-saved').textContent)&&/＜b>x＜\/b>/.test(w.document.getElementById('vid-saved').textContent)&&!w.document.getElementById('vid-saved').innerHTML.includes('<b>x'));
   w.eval("vidDel("+sv[0].id+")");
@@ -45,23 +45,28 @@ tryit('vaihtaminen muille välilehdille ja takaisin ei kaada',()=>{
   w.eval("showPg('dev');devTab('video',null);devTab('rating',null);devTab('video',null);devTab('chat',null)");
   ok('ei virheitä', errors.length===0, errors.join('|'));
 });
-tryit('Suhteelliset osuudet (ei riipu hidastuksesta)',()=>{
+tryit('Suhteelliset osuudet (ei riipu hidastuksesta, järjestys vapaa)',()=>{
   const {w,errors}=boot();
   w.eval("showPg('dev');devTab('video',null)");
-  // A: 240 fps (30/8), B: tuntematon hidastus mutta sama liike puolella nopeudella: ruutuja kaksinkertaisesti
-  w.eval("vidS.A.fps=30;vidS.A.slow=8;vidS.B.fps=30;vidS.B.slow=1;vidS.A.marks={start:0,back:100,foot:172,rel:200};vidS.B.marks={start:0,back:200,foot:344,rel:400};vidRefresh()");
-  const fa=w.eval("vidSegPct('A',VID_SEG[2])"), fb=w.eval("vidSegPct('B',VID_SEG[2])");
-  ok('foot→rel A 14 % ', fa===14, fa); ok('B sama osuus 14 %', fb===14, fb);
-  ok('ref = alku→irrotus', w.eval("vidRefSeg('A').a")==='start');
-  w.eval("vidS.A.marks={back:100,foot:172,rel:200};vidRefresh()");
-  ok('ilman alkua ref = takaveto→irrotus', w.eval("vidRefSeg('A').a")==='back');
-  ok('takaveto→kontakti 72 %', w.eval("vidSegPct('A',VID_SEG[1])")===72, w.eval("vidSegPct('A',VID_SEG[1])"));
-  ok('segmentti ref:n ulkopuolella → null', w.eval("vidSegPct('A',VID_SEG[0])")===null);
+  // A: kontakti ennen takavetoa (kuten Barela); B: sama liike kaksinkertaisella hidastuksella
+  w.eval("vidS.A.fps=30;vidS.A.slow=8;vidS.B.fps=30;vidS.B.slow=1;vidS.A.marks={foot:100,back:300,rel:400};vidS.B.marks={foot:200,back:600,rel:800};vidRefresh()");
+  ok('ref = kontakti→irrotus (aikaisin merkintä)', w.eval("vidRefSeg('A').a")==='foot'&&w.eval("vidRefSeg('B').a")==='foot');
+  const ba=w.eval("vidSegPct('A',VID_SEG[2])"), bb=w.eval("vidSegPct('B',VID_SEG[2])");
+  ok('takaveto→irrotus A 33,3 %', ba===33.3, ba); ok('B sama osuus', bb===33.3, bb);
+  ok('kontakti→takaveto +66,7 % (miinus jos takaveto ensin)', w.eval("vidSegPct('A',VID_SEG[3])")===66.7, w.eval("vidSegPct('A',VID_SEG[3])"));
+  // takaveto ennen kontaktia
+  w.eval("vidS.A.marks={back:100,foot:300,rel:400};vidRefresh()");
+  ok('ref = takaveto→irrotus kun takaveto aiemmin', w.eval("vidRefSeg('A').a")==='back');
+  ok('foot→back negatiivinen osuus -66,7 %', w.eval("vidSegPct('A',VID_SEG[3])")===-66.7||w.eval("vidSegPct('A',VID_SEG[3])")===null, w.eval("vidSegPct('A',VID_SEG[3])"));
+  w.eval("vidS.A.marks={start:0,back:100,foot:300,rel:400};vidRefresh()");
+  ok('ref = alku→irrotus kun alku merkitty', w.eval("vidRefSeg('A').a")==='start');
+  ok('foot→rel 25 % alusta', w.eval("vidSegPct('A',VID_SEG[1])")===25, w.eval("vidSegPct('A',VID_SEG[1])"));
   ok('osuustaulukko näkyy', /Suhteelliset osuudet/.test(w.document.getElementById('vid-tbl').textContent));
   w.eval("vidSave()");
   const sv=JSON.parse(w.localStorage.getItem('fp_complete_v1')).video_cmp;
-  ok('tallennettu osuus', sv&&sv[0].a.pct&&sv[0].a.pct.back_foot===72, JSON.stringify(sv&&sv[0].a.pct));
-  ok('listassa osuus', /osuus 72/.test(w.document.getElementById('vid-saved').textContent));
+  ok('tallennettu osuus foot_rel 25', sv&&sv[0].a.pct&&sv[0].a.pct.foot_rel===25, JSON.stringify(sv&&sv[0].a.pct));
+  ok('listassa osuus', /osuus 25/.test(w.document.getElementById('vid-saved').textContent));
+  w.eval("vidSetSlow('A','33')"); ok('vapaa hidastus 33', w.eval("vidS.A.slow")===33); w.eval("vidSetSlow('A','0')"); ok('virheellinen hidastus → 1', w.eval("vidS.A.slow")===1);
   ok('ei virheitä', errors.length===0, errors.join('|'));
 });
 console.log(R.join('\n')); process.exit(0);
