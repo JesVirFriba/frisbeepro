@@ -6827,15 +6827,15 @@ function updateGoal(id){const val=prompt('Anna nykyinen arvo:');if(val===null)re
 // ----- Video-vertailu (Kehitys > Video): kaksi videota vierekkäin, ruutu ruudulta, vaihemerkinnät, ajoituslaskuri -----
 // Videot pysyvät laitteella (blob-osoite muistissa, ei tallenneta eikä lähetetä). Tallennetaan vain merkintöjen ajat millisekunteina.
 const VID_PH=[{k:'start',l:'Liike alkaa'},{k:'back',l:'Takaveto huipussa'},{k:'foot',l:'Etujalan kontakti'},{k:'rel',l:'Irrotus'}];
-const VID_SEG=[{a:'start',b:'back',l:'Liike alkaa → takaveto'},{a:'back',b:'foot',l:'Takaveto → etujalan kontakti'},{a:'foot',b:'rel',l:'Etujalan kontakti → irrotus'},{a:'start',b:'rel',l:'Koko heitto (alku → irrotus)'}];
+const VID_SEG=[{a:'start',b:'rel',l:'Koko heitto (alku → irrotus)'},{a:'foot',b:'rel',l:'Etujalan kontakti → irrotus'},{a:'back',b:'rel',l:'Takaveto huipussa → irrotus'},{a:'foot',b:'back',l:'Etujalan kontakti → takaveto (miinus = takaveto ensin)'}];
 let vidS={A:{url:null,fps:30,slow:8,marks:{},lbl:'Oma heitto'},B:{url:null,fps:30,slow:1,marks:{},lbl:'Vertailu'}};
 function vidEl(k){return document.getElementById('vid-v-'+k);}
 function vidFrame(k){const e=vidEl(k);return e?Math.floor(e.currentTime*vidS[k].fps+1e-4):0;}
 function vidMsPerFrame(k){return 1000/(vidS[k].fps*vidS[k].slow);}
 function vidSegMs(k,s){const m=vidS[k].marks;if(m[s.a]==null||m[s.b]==null)return null;return Math.round((m[s.b]-m[s.a])*vidMsPerFrame(k)*10)/10;}
 // Suhteellinen osuus: segmentin ruudut / kokonaisuus (alku→irrotus, muuten takaveto→irrotus). Ei riipu hidastuksesta, siksi vertailukelpoinen myös tuntemattomalla hidastuksella (esim. YouTube-hidastus).
-function vidRefSeg(k){const m=vidS[k].marks; if(m.start!=null&&m.rel!=null)return {a:'start',b:'rel',l:'alku → irrotus'}; if(m.back!=null&&m.rel!=null)return {a:'back',b:'rel',l:'takaveto → irrotus'}; return null;}
-function vidSegPct(k,s,ref){const m=vidS[k].marks; ref=ref||vidRefSeg(k); if(!ref||m[s.a]==null||m[s.b]==null)return null; const tot=m[ref.b]-m[ref.a]; if(!(tot>0))return null; if(m[s.a]<m[ref.a]||m[s.b]>m[ref.b])return null; return Math.round((m[s.b]-m[s.a])/tot*1000)/10;}
+function vidRefSeg(k){const m=vidS[k].marks; if(m.rel==null)return null; if(m.start!=null&&m.start<m.rel)return {a:'start',b:'rel',l:'alku → irrotus'}; const c=[['foot','etujalan kontakti'],['back','takaveto']].filter(function(x){return m[x[0]]!=null&&m[x[0]]<m.rel;}).sort(function(a,b){return m[a[0]]-m[b[0]];}); return c.length?{a:c[0][0],b:'rel',l:c[0][1]+' → irrotus'}:null;}
+function vidSegPct(k,s,ref){const m=vidS[k].marks; ref=ref||vidRefSeg(k); if(!ref||m[s.a]==null||m[s.b]==null)return null; const t0=m[ref.a],t1=m[ref.b],tot=t1-t0; if(!(tot>0))return null; if(m[s.a]<t0||m[s.a]>t1||m[s.b]<t0||m[s.b]>t1)return null; return Math.round((m[s.b]-m[s.a])/tot*1000)/10;}
 function renderVideoDev(){
   const pane=function(k,title){
     const s=vidS[k];
@@ -6856,7 +6856,8 @@ function renderVideoDev(){
         </div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--t2);margin-bottom:8px;align-items:center">
           <label>Tiedoston fps <input type="number" min="1" max="1000" value="${s.fps}" style="width:60px" onchange="vidSetFps('${k}',this.value)"></label>
-          <label>Hidastus <select onchange="vidSetSlow('${k}',this.value)"><option value="8"${s.slow===8?' selected':''}>8× (iPhone 240)</option><option value="4"${s.slow===4?' selected':''}>4× (120)</option><option value="2"${s.slow===2?' selected':''}>2×</option><option value="1"${s.slow===1?' selected':''}>1× (normaali)</option></select></label>
+          <label>Hidastus (×) <input type="number" min="1" max="200" step="any" value="${s.slow}" style="width:64px" onchange="vidSetSlow('${k}',this.value)" aria-label="Hidastuskerroin"></label>
+          <span style="font-size:11px;color:var(--t3)">iPhone 240 fps → 8; YouTube-hidastus tuntematon: jätä 1 ja käytä osuuksia</span>
         </div>
         <div id="vid-marks-${k}"></div>
       </div></div>`;
@@ -6931,7 +6932,7 @@ function vidPlay(){
 }
 function vidRate(){const r=+(document.getElementById('vid-rate')||{}).value||0.25; ['A','B'].forEach(function(k){const e=vidEl(k); if(e)e.playbackRate=r;});}
 function vidSetFps(k,v){const n=Math.round(+v); if(n>=1&&n<=1000){vidS[k].fps=n; vidS[k].marks={}; vidRefresh(); vidInfo(k);} }
-function vidSetSlow(k,v){vidS[k].slow=+v||1; vidRefresh(); vidInfo(k);}
+function vidSetSlow(k,v){const x=parseFloat(String(v).replace(',','.')); vidS[k].slow=(x>=1&&x<=200)?x:1; vidRefresh(); vidInfo(k);}
 function vidMark(k,ph){const e=vidEl(k); if(!e)return; vidS[k].marks[ph]=vidFrame(k); vidRefresh();}
 function vidUnmark(k,ph){delete vidS[k].marks[ph]; vidRefresh();}
 function vidJump(ph){['A','B'].forEach(function(k){const m=vidS[k].marks[ph],e=vidEl(k); if(m!=null&&e){e.pause(); e.currentTime=(m+0.5)/vidS[k].fps;}});}
@@ -6958,8 +6959,9 @@ function vidPctHtml(){
   const rA=vidRefSeg('A'),rB=vidRefSeg('B'); if(!rA&&!rB)return '';
   const f=function(x){return x==null?'–':String(x).replace('.',',')+' %';};
   let rows='';
-  VID_SEG.filter(function(s){return !(s.a==='start'&&s.b==='rel');}).forEach(function(s){
-    const a=vidSegPct('A',s,rA),b=vidSegPct('B',s,rB); if(a==null&&b==null)return;
+  VID_SEG.forEach(function(s){
+    const ia=rA&&rA.a===s.a&&rA.b===s.b,ib=rB&&rB.a===s.a&&rB.b===s.b;
+    const a=ia?null:vidSegPct('A',s,rA),b=ib?null:vidSegPct('B',s,rB); if(a==null&&b==null)return;
     const d=(a!=null&&b!=null)?(Math.round((a-b)*10)/10):null;
     rows+=`<tr><td style="padding:4px 6px 4px 0">${s.l}</td><td style="padding:4px 6px"><b>${f(a)}</b></td><td style="padding:4px 6px"><b>${f(b)}</b></td><td style="padding:4px 0 4px 6px">${d==null?'–':(d>0?'+':'')+String(d).replace('.',',')+' %-yks.'}</td></tr>`;});
   if(!rows)return '';
@@ -6969,7 +6971,7 @@ function vidSave(){
   const rec={id:Date.now(),date:new Date().toISOString().slice(0,10),a:{lbl:vidS.A.lbl,seg:{}},b:{lbl:vidS.B.lbl,seg:{}}};
   let n=0; VID_SEG.forEach(function(s){const a=vidSegMs('A',s),b=vidSegMs('B',s); if(a!=null){rec.a.seg[s.a+'_'+s.b]=a;n++;} if(b!=null){rec.b.seg[s.a+'_'+s.b]=b;n++;}});
   if(!n)return;
-  rec.a.pct={};rec.b.pct={}; const rA=vidRefSeg('A'),rB=vidRefSeg('B'); VID_SEG.forEach(function(s){const k=s.a+'_'+s.b; const pa=vidSegPct('A',s,rA),pb=vidSegPct('B',s,rB); if(pa!=null&&!(s.a==='start'&&s.b==='rel'))rec.a.pct[k]=pa; if(pb!=null&&!(s.a==='start'&&s.b==='rel'))rec.b.pct[k]=pb;});
+  rec.a.pct={};rec.b.pct={}; const rA=vidRefSeg('A'),rB=vidRefSeg('B'); VID_SEG.forEach(function(s){const k=s.a+'_'+s.b; const pa=vidSegPct('A',s,rA),pb=vidSegPct('B',s,rB); if(pa!=null&&!(rA&&rA.a===s.a&&rA.b===s.b))rec.a.pct[k]=pa; if(pb!=null&&!(rB&&rB.a===s.a&&rB.b===s.b))rec.b.pct[k]=pb;});
   const l=get('video_cmp')||[]; l.unshift(fpClean(rec)); set('video_cmp',l.slice(0,50)); vidSavedRender();
 }
 function vidDel(id){set('video_cmp',(get('video_cmp')||[]).filter(function(r){return r.id!==id;})); vidSavedRender();}
