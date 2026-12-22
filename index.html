@@ -51,6 +51,7 @@
 <html lang="fi">
 <head>
 <meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://api.github.com https://gist.githubusercontent.com https://discgolfmetrix.com; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -186,6 +187,7 @@ textarea{resize:none;min-height:65px}
 /* GOAL CARDS */
 .goal-card{background:var(--card);border-radius:var(--r);margin-bottom:8px;padding:12px 14px;box-shadow:0 0 0 1px var(--border)}
 /* CHART */
+details>summary{min-height:40px;padding-top:10px;padding-bottom:10px;box-sizing:border-box;cursor:pointer}
 .chart-wrap{background:var(--card);border-radius:var(--r);padding:13px 14px;margin-bottom:8px;box-shadow:0 0 0 1px var(--border);overflow-x:auto}
 .bar-chart{display:flex;align-items:flex-end;gap:3px;height:110px;margin-bottom:6px}
 .bc{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px}
@@ -629,6 +631,24 @@ textarea{resize:none;min-height:65px}
 <script>
 // ===== STORAGE =====
 const SK='fp_complete_v1';
+// Suojaus: jos päädata on vioittunut, otetaan kopio talteen ja käynnistetään tyhjällä (muuten käynnistysmigraatiot kaatuisivat)
+(function guardCorruptStore(){
+  let bad=false,raw=null;
+  try{raw=localStorage.getItem(SK);const v=JSON.parse(raw||'{}');if(!v||typeof v!=='object'||Array.isArray(v))bad=true;}catch(e){bad=true;}
+  if(bad){
+    try{localStorage.setItem('fp_corrupt_'+Date.now(),raw||'');localStorage.setItem(SK,'{}');}catch(e2){}
+    setTimeout(function(){try{alert('Tallennettu data oli vioittunut. Kopio on tallessa avaimessa fp_corrupt_*. Palauta data Gististä tai varmuuskopiosta.');}catch(e3){}},800);
+  }
+})();
+// HTML-escapaus käyttäjän kirjoittamalle tekstille (nimet, muistiinpanot) ennen innerHTML-näyttöä
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+// Ulkopuolelta tulevan datan (tuonti, linkki) siivous: poistaa HTML-tagien alut (<) merkkijonoista
+function fpClean(v){
+  if(typeof v==='string')return v.replace(/</g,'\uFF1C');
+  if(Array.isArray(v))return v.map(fpClean);
+  if(v&&typeof v==='object'){const o={};Object.keys(v).forEach(function(k){if(k==='__proto__'||k==='constructor'||k==='prototype')return;o[k]=fpClean(v[k]);});return o;}
+  return v;
+}
 
 function showStorageError(msg){
   let el=document.getElementById('storage-error-banner');
@@ -1528,18 +1548,15 @@ function renderProfile(){
   const comps=get('comps')||[];
   const goals=getActiveGoals();
   const lastPDGA=ratings.length?ratings[ratings.length-1].val:p.rating;
-  const lastMxFromRatings=ratings.length&&ratings[ratings.length-1].mval?ratings[ratings.length-1].mval:null;
   const compsWithRating=(get('comps')||[]).filter(c=>c.mrating).sort((a,b)=>a.date.localeCompare(b.date));
   // Metrix-rating = 16 viimeisen kierroksen keskiarvo
   const last16=compsWithRating.slice(-16);
-  const lastMxFromComps=last16.length>=1?Math.round(last16.reduce((a,c)=>a+c.mrating,0)/last16.length):null;
   const lastMx=currentMetrix();
   const bhSp=speeds.filter(s=>(s.bh5||s.bhAvg||s.bhMax||0)>0);
   const fhSp=speeds.filter(s=>(s.fh5||s.fhAvg||s.fhMax||0)>0);
   const bestBH=bhSp.length?Math.max(...bhSp.map(s=>s.bhMax||s.bh5||s.bhAvg||0)):null;
   const bestFH=fhSp.length?Math.max(...fhSp.map(s=>s.fhMax||s.fh5||s.fhAvg||0)):null;
   const bestComp=comps.length?comps.slice().sort((a,b)=>(b.mrating||0)-(a.mrating||0))[0]:null;
-  const rPct=p.target&&p.rating&&p.target>p.rating?Math.min(100,Math.round(((lastPDGA-p.rating)/(p.target-p.rating))*100)):0;
 
   // Dynamic today card
   const todayStr=dateStr(new Date());
@@ -1549,7 +1566,6 @@ function renderProfile(){
   const nextComp=upcomingComps[0]||null;
   // Tärkeimmät kisat erikseen
   const smKarsinnat=upcomingComps.find(c=>c.name&&c.name.toLowerCase().includes('sm') && c.name.toLowerCase().includes('karsinnat'));
-  const daysToSM=smKarsinnat?Math.ceil((new Date(smKarsinnat.date)-new Date(todayStr))/(1000*60*60*24)):null;
   const daysToComp=nextComp?Math.ceil((new Date(nextComp.date)-new Date(todayStr))/(1000*60*60*24)):null;
   const isCompToday=nextComp&&nextComp.date===todayStr;
   const isPreComp=nextComp&&nextComp.date===tomorrowStr;
@@ -1569,14 +1585,12 @@ function renderProfile(){
   // Coach message logic
   const coachMsg=(()=>{
     if(isCompToday)return'🏆 KISAPÄIVÄ. Muista protokolla: saapuminen ajoissa, hengitys -30min, putti rutiinilla. Aloita PAR-tavoitteella – ei birdie-jahti heti.';
-    if(isPreComp)return`⚡ Kisa huomenna (${nextComp.name||''}). Tänään kevyt aktivointi + putti. Väylästrategia mielessä ennen nukkumaanmenoa. Uni 8-9h.`;
-    if(daysToComp&&daysToComp<=7)return`📅 ${nextComp.name||'Kisa'} ${daysToComp} päivän päästä. Pidä harjoittelu suunnitelman mukaan – ei ylikuormitusta kisaviikolla.`;
-    if(daysToComp&&daysToComp<=14)return`🎯 ${nextComp.name||'Kisa'} ${daysToComp} päivää. Fokus: pre-shot rutiini joka heittoon. Bogey-recovery harjoittelussa.`;
+    if(isPreComp)return`⚡ Kisa huomenna (${esc(nextComp.name)}). Tänään kevyt aktivointi + putti. Väylästrategia mielessä ennen nukkumaanmenoa. Uni 8-9h.`;
+    if(daysToComp&&daysToComp<=7)return`📅 ${esc(nextComp.name||'Kisa')} ${daysToComp} päivän päästä. Pidä harjoittelu suunnitelman mukaan – ei ylikuormitusta kisaviikolla.`;
+    if(daysToComp&&daysToComp<=14)return`🎯 ${esc(nextComp.name||'Kisa')} ${daysToComp} päivää. Fokus: pre-shot rutiini joka heittoon. Bogey-recovery harjoittelussa.`;
     return offseasonCoachMsg(todayStr)||'💪 Perustreeni käynnissä. Muista kirjata nopeustestit ja puttitulokset sovellukseen.';
   })();
 
-  const countdownColor=daysToComp&&daysToComp<=7?'var(--rd)':daysToComp&&daysToComp<=14?'var(--ad)':'var(--gd)';
-  const countdownBg=daysToComp&&daysToComp<=7?'var(--rl)':daysToComp&&daysToComp<=14?'var(--al)':'var(--gl)';
 
   const clean=function(s){return String(s||'').replace(/^[^\p{L}\p{N}]+/u,'');};
   const wkPlan=(function(){try{return buildWeekPlan(getWeekDates(0));}catch(e){return [];}})();
@@ -1655,9 +1669,9 @@ function renderProfile(){
         const paused=!!(lwNow&&/voima/i.test(g.desc||''));
         const col=paused?'var(--t3)':pct>=100?'var(--g)':pct>=50?'#E0A030':'var(--rd)';
         const title=String(g.desc||'').split(/[:–]/)[0].slice(0,60);
-        return '<details class="home-goal"><summary><div style="flex:1;min-width:0"><div style="display:flex;justify-content:space-between;gap:8px"><span style="font-size:13px;font-weight:600'+(paused?';color:var(--t3)':'')+'">'+title+'</span><span style="font-size:11px;color:var(--t3);flex-shrink:0">'+(paused?'tauolla (kevennys)':dlFmt(g.deadline))+'</span></div>'
+        return '<details class="home-goal"><summary><div style="flex:1;min-width:0"><div style="display:flex;justify-content:space-between;gap:8px"><span style="font-size:13px;font-weight:600'+(paused?';color:var(--t3)':'')+'">'+esc(title)+'</span><span style="font-size:11px;color:var(--t3);flex-shrink:0">'+(paused?'tauolla (kevennys)':dlFmt(g.deadline))+'</span></div>'
           +'<div style="display:flex;align-items:center;gap:8px;margin-top:6px"><div class="prog-bar" style="flex:1"><div class="prog-fill" style="width:'+pct+'%;background:'+col+'"></div></div><span style="font-size:12px;color:var(--t2)">'+cur+' / '+to+'</span></div></div></summary>'
-          +'<div style="font-size:12px;color:var(--t2);line-height:1.5;padding:0 16px 12px">'+(g.desc||'')+(g.coach?'<div style="margin-top:6px;color:var(--bd)">'+g.coach+'</div>':'')+'</div></details>';}).join('')+'</div>';
+          +'<div style="font-size:12px;color:var(--t2);line-height:1.5;padding:0 16px 12px">'+esc(g.desc)+(g.coach?'<div style="margin-top:6px;color:var(--bd)">'+esc(g.coach)+'</div>':'')+'</div></details>';}).join('')+'</div>';
   }
 
   h+='<div style="display:flex;align-items:center;justify-content:space-between;margin:4px 2px 12px"><div style="font-size:11px;color:var(--t3)" id="gist-status">☁ Ladataan...</div><button onclick="gistSave()" style="background:none;border:none;font-size:11px;color:var(--bd);cursor:pointer;padding:4px 0">Synkronoi nyt</button></div>';
@@ -1815,7 +1829,7 @@ function renderSpeed(){
             ${fhVal?`<span style="font-size:12px;font-weight:600;color:var(--pd)">FH ${fhVal.toFixed(1)}</span>`:''}
             ${s.fhss?`<span style="font-size:11px;color:var(--pd);opacity:.7">SS ${s.fhss.toFixed(1)}</span>`:''}
           </div>
-          ${(s.note||s.notes)?`<div style="font-size:11px;color:var(--t3);margin-top:1px">${(s.note||s.notes||'').slice(0,80)}</div>`:''}
+          ${(s.note||s.notes)?`<div style="font-size:11px;color:var(--t3);margin-top:1px">${esc((s.note||s.notes||'').slice(0,80))}</div>`:''}
         </div>
         <button onclick="delSpeed(${s.id||0})" style="background:none;border:none;color:var(--t3);cursor:pointer;font-size:16px;padding:0 3px">✕</button>
       </div>`;
@@ -2434,7 +2448,7 @@ async function fetchMetrixCourse(prefix){
     calcKierrosRating(prefix);
     if(infoEl){
       infoEl.style.display='block';
-      infoEl.innerHTML='✓ <b>'+comp.Name?.replace(/&rarr;/g,'→')+'</b>'+(rating?' · Rating: '+rating:'')+(par?' · Par: '+par:'')+(holes?' · '+holes+' väylää':'');
+      infoEl.innerHTML='✓ <b>'+esc(String(comp.Name||'').replace(/&rarr;/g,'→'))+'</b>'+(rating?' · Rating: '+rating:'')+(par?' · Par: '+par:'')+(holes?' · '+holes+' väylää':'');
     }
     // Store for hole-by-hole
     if(window._metrixComp)window._metrixComp={compId,comp,courseId,rating,par,holes};
@@ -4272,7 +4286,6 @@ function renderPuttiTrain(){
   if(typeof puttiPreviewPhase==='undefined'||puttiPreviewPhase===null) window.puttiPreviewPhase=puttiPhase;
   const viewPhase=window.puttiPreviewPhase;
   const todayKey='putti_today_'+dateStr(new Date());
-  const todayDone=get(todayKey)||0;
   const todayTarget=puttiPhase===1?50:puttiPhase===2?60:puttiPhase===4?Object.values(puttiDataFor(pageDate(),putWk).mix).reduce((a,b)=>a+b,0):30;
 
   const steps=[['ASETU','Takajalka linjaan kohteeseen'],['KATSO','Ketjun alareuna – ei koko koria'],['HENGITÄ','Sisään 4s, ULOS 6-8s (pidempi uloshengitys aktivoi rauhoittavan hermoston)'],['RYTMI','Vakio tahti – ei liian hidas eikä nopea'],['SEURAA LÄPI','Käsi jatkuu kohti ketjua irrotuksen jälkeen']];
@@ -5830,13 +5843,6 @@ function renderKierros(){
   const positive=saved.positive||'';
   const selectedCourseId=saved.courseId||'';
   const selectedCourse=getCourseById(selectedCourseId);
-  const CHECKLIST=[
-    {id:'k1',text:'Kiekot mukana – putter, midrange, driver'},
-    {id:'k2',text:'Vesi ja välipala pakattuna'},
-    {id:'k3',text:'Saavut ajoissa – ei kiire teepaikalle'},
-    {id:'k4',text:'Puhelin äänettömälle kierroksen ajaksi'},
-    {id:'k5',text:'Puttausrutiini mielessä: asetu → katso → hengitä → rytmi → seuraa läpi'},
-  ];
   const checks=saved.checks||{};
   let h='<div style="background:linear-gradient(135deg,#14382B,#2F7D5B);border-radius:var(--r);padding:16px;margin-bottom:12px;color:#fff">';
   h+='<div style="font-size:11px;font-weight:600;opacity:.8;text-transform:uppercase">Kenttäkierros</div>';
@@ -6220,8 +6226,8 @@ function renderCal(){
     const dotCol={kisa:'#E24B4A',treeni:'#1D9E75',lepo:'#888',muu:'#378ADD'}[e.type]||'#888';
     return '<div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:.5px solid var(--border)">'+
       '<div style="width:8px;height:8px;border-radius:50%;flex-shrink:0;background:'+dotCol+'"><\/div>'+
-      '<div style="flex:1"><div style="font-size:13px;font-weight:500">'+e.name+'<\/div>'+
-      '<div style="font-size:11px;color:var(--t3)">'+e.date+(e.note?' · '+e.note:'')+'<\/div><\/div>'+
+      '<div style="flex:1"><div style="font-size:13px;font-weight:500">'+esc(e.name)+'<\/div>'+
+      '<div style="font-size:11px;color:var(--t3)">'+e.date+(e.note?' · '+esc(e.note):'')+'<\/div><\/div>'+
       '<button data-del-ev="'+e.id+'" style="background:none;border:none;color:var(--t3);cursor:pointer;font-size:16px;padding:0 3px">✕<\/button>'+
       '<\/div>';
   }).join(''):'<div class="empty" style="padding:14px 0"><div class="ei" style="font-size:24px">📅<\/div><div class="et">Ei tapahtumia<\/div><\/div>';
@@ -6290,9 +6296,9 @@ function renderComp(){
     html+='<div class="comp-card">';
     html+='<div class="comp-head" data-compid="'+c.id+'">';
     if(isCalOnly) html+='<span style="font-size:11px;padding:1px 7px;border-radius:20px;background:var(--bl);color:var(--bd);font-weight:500;display:inline-block;margin-bottom:3px">📅 Kalenteri</span><br>';
-    html+='<div class="comp-name">'+c.name+'</div>';
-    html+='<div class="comp-meta">'+c.date+(c.course?' · '+c.course:'')+(c.div?' · '+c.div:'')+'</div>';
-    if(c.place) html+='<span class="badge" style="background:var(--al);color:var(--ad);margin-top:3px;display:inline-block">Sija: '+c.place+'</span>';
+    html+='<div class="comp-name">'+esc(c.name)+'</div>';
+    html+='<div class="comp-meta">'+c.date+(c.course?' · '+esc(c.course):'')+(c.div?' · '+esc(c.div):'')+'</div>';
+    if(c.place) html+='<span class="badge" style="background:var(--al);color:var(--ad);margin-top:3px;display:inline-block">Sija: '+esc(c.place)+'</span>';
     html+='</div>';
 
     html+='<div class="comp-body'+(isOpen?' show':'')+'">';
@@ -6323,7 +6329,7 @@ function renderComp(){
         html+='</div>';
       }
       if(mDiff!==null) html+='<div style="font-size:12px;color:'+(mDiff>=0?'var(--gd)':'var(--rd)')+';margin-bottom:5px">Metrix ero: '+(mDiff>0?'+':'')+mDiff+'</div>';
-      if(c.notes) html+='<div style="font-size:12px;color:var(--t2);background:var(--bg);padding:7px 9px;border-radius:var(--rs);line-height:1.5">'+c.notes+'</div>';
+      if(c.notes) html+='<div style="font-size:12px;color:var(--t2);background:var(--bg);padding:7px 9px;border-radius:var(--rs);line-height:1.5">'+esc(c.notes)+'</div>';
       html+='<button class="btn btn-sm btn-red" id="del_'+c.id+'" style="margin-top:9px">Poista</button>';
     }
     html+='</div></div>';
@@ -6440,8 +6446,8 @@ function renderRatingDev(){
     if(PDGA>=minR&&PDGA<=maxR)svg+='<line x1="'+PL+'" y1="'+pdgaY.toFixed(1)+'" x2="'+(W-PR)+'" y2="'+pdgaY.toFixed(1)+'" stroke="#999" stroke-width="0.8" stroke-dasharray="3,3"/><text x="'+(W-PR+2)+'" y="'+(pdgaY+4).toFixed(1)+'" font-size="11" fill="#999">919<\/text>';
     if(harjLine)svg+='<path d="'+harjLine+'" fill="none" stroke="#378ADD" stroke-width="1.5" stroke-linejoin="round"/>';
     if(kisaLine)svg+='<path d="'+kisaLine+'" fill="none" stroke="#E24B4A" stroke-width="1.5" stroke-linejoin="round"/>';
-    harj.forEach(p=>{const x=dateToX(p.date).toFixed(1),y=ratingToY(p.rating).toFixed(1);svg+='<circle cx="'+x+'" cy="'+y+'" r="4" fill="#378ADD" stroke="white" stroke-width="1.5"><title>'+p.date+' · '+p.name+' · '+p.rating+'<\/title><\/circle>';});
-    kisaArr.forEach(p=>{const x=dateToX(p.date).toFixed(1),y=ratingToY(p.rating).toFixed(1);svg+='<circle cx="'+x+'" cy="'+y+'" r="5" fill="#E24B4A" stroke="white" stroke-width="1.5"><title>'+p.date+' · '+p.name+' · '+p.rating+'<\/title><\/circle>';});
+    harj.forEach(p=>{const x=dateToX(p.date).toFixed(1),y=ratingToY(p.rating).toFixed(1);svg+='<circle cx="'+x+'" cy="'+y+'" r="4" fill="#378ADD" stroke="white" stroke-width="1.5"><title>'+p.date+' · '+esc(p.name)+' · '+p.rating+'<\/title><\/circle>';});
+    kisaArr.forEach(p=>{const x=dateToX(p.date).toFixed(1),y=ratingToY(p.rating).toFixed(1);svg+='<circle cx="'+x+'" cy="'+y+'" r="5" fill="#E24B4A" stroke="white" stroke-width="1.5"><title>'+p.date+' · '+esc(p.name)+' · '+p.rating+'<\/title><\/circle>';});
     svg+='<\/svg>';
     svg+='<div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:6px;font-size:11px;color:var(--t2)">';
     if(harj.length)svg+='<div style="display:flex;align-items:center;gap:4px"><div style="width:16px;height:3px;background:#378ADD;border-radius:2px"><\/div>Harjoitus ('+harj.length+')<\/div>';
@@ -6517,7 +6523,7 @@ function renderRatingDev(){
       const pct=Math.round(((c.mrating-mnC)/rngC)*75)+15;
       const isGood=c.mrating>=950;
       const lbl=c.date.slice(5);
-      h+=`<div class="bc"><div class="bv" style="font-size:11px">${c.mrating}<\/div><div class="bb" style="height:${pct}%;background:${isGood?'#1D9E75':c.mrating>=900?'#378ADD':'#E24B4A'}" title="${c.name||''}"><\/div><div class="bl">${lbl}<\/div><\/div>`;
+      h+=`<div class="bc"><div class="bv" style="font-size:11px">${c.mrating}<\/div><div class="bb" style="height:${pct}%;background:${isGood?'#1D9E75':c.mrating>=900?'#378ADD':'#E24B4A'}" title="${esc(c.name)}"><\/div><div class="bl">${lbl}<\/div><\/div>`;
     });
     const avg=Math.round(comps.slice(-10).reduce((s,c)=>s+c.mrating,0)/Math.min(10,comps.length));
     h+=`<\/div><div style="font-size:12px;color:var(--t2);display:flex;gap:12px;margin-top:4px"><span>Paras: <b style="color:var(--g)">${mxC}<\/b><\/span><span>Avg (10 vk): <b>${avg}<\/b><\/span><span>Heikoin: <b style="color:#E24B4A">${mnC}<\/b><\/span><\/div><\/div>`;
@@ -6617,7 +6623,7 @@ function renderRatingDev(){
     c1comps.forEach(c=>{
       const x=xF(c.date).toFixed(1),y=yF(c.c1_pct).toFixed(1);
       const col=c.c1_pct>=70?'#1D9E75':c.c1_pct>=50?'#EFC97E':'#E24B4A';
-      svg3+='<circle cx="'+x+'" cy="'+y+'" r="4" fill="'+col+'" stroke="white" stroke-width="1.5"><title>'+c.date+' · '+(c.name||'').slice(0,20)+' · '+c.c1_pct+'%</title></circle>';
+      svg3+='<circle cx="'+x+'" cy="'+y+'" r="4" fill="'+col+'" stroke="white" stroke-width="1.5"><title>'+c.date+' · '+esc((c.name||'').slice(0,20))+' · '+c.c1_pct+'%</title></circle>';
     });
     svg3+='</svg>';
     svg3+='<div style="display:flex;justify-content:space-between;font-size:11px;color:var(--t2);margin-top:4px">';
@@ -6632,7 +6638,7 @@ function renderRatingDev(){
   if(ratings.length){
     h+=`<div class="sect">Historia<\/div>`;
     ratings.slice().reverse().forEach(r=>{
-      h+=`<div class="row"><div style="flex:1"><div style="font-size:12px;color:var(--t2)">${r.date}${r.note?' · '+r.note:''}<\/div><\/div><div style="text-align:right"><div style="font-size:13px;font-weight:600;color:var(--gd)">PDGA ${r.val||'–'}<\/div>${r.mval?`<div style="font-size:12px;color:var(--bd)">Metrix ${r.mval}<\/div>`:''}<\/div><button onclick="delRating(${r.id})" style="background:none;border:none;color:var(--t3);cursor:pointer;font-size:15px;padding:0 3px">✕<\/button><\/div>`;
+      h+=`<div class="row"><div style="flex:1"><div style="font-size:12px;color:var(--t2)">${r.date}${r.note?' · '+esc(r.note):''}<\/div><\/div><div style="text-align:right"><div style="font-size:13px;font-weight:600;color:var(--gd)">PDGA ${r.val||'–'}<\/div>${r.mval?`<div style="font-size:12px;color:var(--bd)">Metrix ${r.mval}<\/div>`:''}<\/div><button onclick="delRating(${r.id})" style="background:none;border:none;color:var(--t3);cursor:pointer;font-size:15px;padding:0 3px">✕<\/button><\/div>`;
     });
   }else h+=`<div class="empty"><div class="ei">📊<\/div><div class="et">Lisää ensimmäinen rating-kirjaus yllä<br>Lähtötaso: PDGA 919 / Metrix 939<\/div><\/div>`;
   h+='<div class="page-spacer"></div>';document.getElementById('dev-content').innerHTML=h;
@@ -6698,7 +6704,7 @@ function renderSpeedDev(){
       if(s.fh_nose!=null&&s.fh_nose!==0)h+='<div style="font-size:11px;color:var(--pd)">Nokka: <b>'+s.fh_nose+'°</b></div>';
       h+='</div>';
       h+='</div>';
-      if(s.notes)h+='<div style="font-size:11px;color:var(--t2);margin-top:6px">'+s.notes+'</div>';
+      if(s.notes)h+='<div style="font-size:11px;color:var(--t2);margin-top:6px">'+esc(s.notes)+'</div>';
       h+='</div>';
     });
   }else{h+='<div class="empty"><div class="ei">⚡</div><div class="et">Ei nopeustestejä</div></div>';}
@@ -6735,8 +6741,8 @@ function renderMetrixDev(){
     courses.slice().sort((a,b)=>(b.rating||0)-(a.rating||0)).forEach((c,i)=>{
       const diff=c.myrating&&myR?c.myrating-myR:null;
       h+='<div class=\"mx-row\"><div style=\"font-size:14px;font-weight:700;width:24px;color:var(--t3);flex-shrink:0\">'+(i+1)+'</div>';
-      h+='<div style=\"flex:1;min-width:0\"><div style=\"font-size:13px;font-weight:500\">'+c.course+'</div>';
-      h+='<div style=\"font-size:11px;color:var(--t2)\">'+( c.layout||'')+(c.ssa?' · SSA '+c.ssa:'')+'</div>';
+      h+='<div style=\"flex:1;min-width:0\"><div style=\"font-size:13px;font-weight:500\">'+esc(c.course)+'</div>';
+      h+='<div style=\"font-size:11px;color:var(--t2)\">'+esc(c.layout)+(c.ssa?' · SSA '+esc(c.ssa):'')+'</div>';
       if(c.best!==''&&c.best!==undefined)h+='<div style=\"font-size:11px;color:var(--t3)\">Paras: '+c.best+' · Round: '+(c.myrating||'–')+'</div>';
       h+='</div><div style=\"text-align:right;flex-shrink:0\">';
       h+='<div style=\"font-size:15px;font-weight:700;color:var(--g)\">'+(c.rating||'–')+'</div>';
@@ -6773,12 +6779,12 @@ function renderGoalsDev(){
       const col=pct>=100?'#1D9E75':pct>=50?'#EF9F27':'#E24B4A';
       h+='<div class=\"goal-card\"><div style=\"display:flex;align-items:flex-start;gap:8px;margin-bottom:8px\">';
       h+='<span style=\"font-size:18px;flex-shrink:0\">'+(icons[g.type]||'⭐')+'</span>';
-      h+='<div style=\"flex:1\"><div style=\"font-size:13px;font-weight:600\">'+g.desc+'</div>';
+      h+='<div style=\"flex:1\"><div style=\"font-size:13px;font-weight:600\">'+esc(g.desc)+'</div>';
       h+='<div style=\"font-size:11px;color:var(--t3)\">Aikaraja: '+g.deadline+' · '+from+' → nyt '+cur+' → '+to+'</div></div>';
       h+='<button data-del-goal=\"'+g.id+'\" style=\"background:none;border:none;color:var(--t3);cursor:pointer;font-size:16px\">✕</button></div>';
       h+='<div style=\"display:flex;justify-content:space-between;margin-bottom:3px;font-size:12px\"><span style=\"color:var(--t2)\">'+cur+' / '+to+'</span><span style=\"color:'+col+';font-weight:600\">'+pct+'%</span></div>';
       h+='<div class=\"prog-bar\"><div class=\"prog-fill\" style=\"width:'+pct+'%;background:'+col+'\"></div></div>';
-      if(g.coach)h+='<div style=\"font-size:11px;color:var(--bd);background:var(--bl);padding:6px 9px;border-radius:var(--rs);margin-top:7px\">💬 '+g.coach+'</div>';
+      if(g.coach)h+='<div style=\"font-size:11px;color:var(--bd);background:var(--bl);padding:6px 9px;border-radius:var(--rs);margin-top:7px\">💬 '+esc(g.coach)+'</div>';
       h+='<button data-upd-goal=\"'+g.id+'\" class=\"btn btn-out btn-sm\" style=\"width:100%;margin-top:8px\">Päivitä arvo</button>';
       h+=`<button data-arch-goal="${g.id}" class="btn btn-out btn-sm" style="width:100%;margin-top:6px">Arkistoi tavoite</button></div>`;
     });
@@ -6787,7 +6793,7 @@ function renderGoalsDev(){
   h+=`<button id="gl-arch-toggle" class="btn btn-out btn-sm" style="width:100%;margin:6px 0 10px">Arkistoidut tavoitteet (${archivedGoals.length}) ${showArchGoals?'▴':'▾'}</button>`;
   if(showArchGoals){
     archivedGoals.forEach(function(g){
-      h+=`<div class="goal-card" style="opacity:.7"><div style="font-size:12px;font-weight:600">${g.desc}</div><div style="font-size:11px;color:var(--t3);margin-top:2px">Aikaraja: ${g.deadline} · lopputulos ${g.cur} / ${g.to}</div>${g.coach?`<div style="font-size:11px;color:var(--bd);background:var(--bl);padding:6px 9px;border-radius:var(--rs);margin-top:6px">💬 ${g.coach}</div>`:''}<button data-unarch-goal="${g.id}" class="btn btn-out btn-sm" style="width:100%;margin-top:8px">Palauta aktiiviseksi</button></div>`;
+      h+=`<div class="goal-card" style="opacity:.7"><div style="font-size:12px;font-weight:600">${esc(g.desc)}</div><div style="font-size:11px;color:var(--t3);margin-top:2px">Aikaraja: ${g.deadline} · lopputulos ${g.cur} / ${g.to}</div>${g.coach?`<div style="font-size:11px;color:var(--bd);background:var(--bl);padding:6px 9px;border-radius:var(--rs);margin-top:6px">💬 ${esc(g.coach)}</div>`:''}<button data-unarch-goal="${g.id}" class="btn btn-out btn-sm" style="width:100%;margin-top:8px">Palauta aktiiviseksi</button></div>`;
     });
   }
   }
@@ -6828,10 +6834,10 @@ function renderChatDev(){
     history.forEach(function(c){
       const date=new Date(c.id).toLocaleDateString('fi',{day:'numeric',month:'numeric',year:'numeric'});
       h+='<div class=\"chat-item\"><div class=\"ci-head\"><div style=\"font-size:18px\">💬</div>';
-      h+='<div style=\"flex:1\"><div class=\"ci-topic\">'+c.title+'</div><div class=\"ci-date\">'+date+'</div></div>';
+      h+='<div style=\"flex:1\"><div class=\"ci-topic\">'+esc(c.title)+'</div><div class=\"ci-date\">'+date+'</div></div>';
       h+='<button data-del-chat=\"'+c.id+'\" style=\"background:none;border:none;color:var(--t3);cursor:pointer;font-size:16px;padding:0\">✕</button></div>';
       h+='<span class=\"ci-tag\" style=\"background:'+(tagColors[c.tag]||'var(--bg)')+';color:'+(tagTxtColors[c.tag]||'var(--t2)')+';margin-bottom:8px;display:inline-block\">'+(tagLabels[c.tag]||'💬 Yleinen')+'</span>';
-      h+='<div class=\"ci-body\">'+c.body+'</div></div>';
+      h+='<div class=\"ci-body\">'+esc(c.body)+'</div></div>';
     });
   }
   h+='<div class="page-spacer"></div>';document.getElementById('dev-content').innerHTML=h;
@@ -6986,12 +6992,49 @@ function importData(){
     '<button id=\"imp-cancel\" style=\"width:100%;background:none;border:none;color:var(--t3);padding:10px;font-size:14px;cursor:pointer\">Peruuta</button>';
   modal.appendChild(box);document.body.appendChild(modal);
   document.getElementById('imp-cancel').onclick=()=>modal.remove();
-  document.getElementById('imp-file').onclick=()=>{modal.remove();const input=document.createElement('input');input.type='file';input.accept='.json';input.onchange=e=>{const file=e.target.files[0];if(!file)return;const reader=new FileReader();reader.onload=ev=>{processImportData(ev.target.result,null)};reader.readAsText(file)};input.click()};
+  document.getElementById('imp-file').onclick=()=>{modal.remove();const input=document.createElement('input');input.type='file';input.accept='.json';input.onchange=e=>{const file=e.target.files[0];if(!file)return;const reader=new FileReader();reader.onload=ev=>{askImportMode(ev.target.result,null)};reader.readAsText(file)};input.click()};
   document.getElementById('imp-paste').onclick=()=>{modal.remove();importFromPaste(null)};
 }
-function processImportData(jsonStr,modal){
+function askImportMode(jsonStr,modal){
+  let inc;
+  try{inc=JSON.parse(String(jsonStr).trim());}catch(err){alert('Tuontivirhe: '+err.message+'\n\nVarmista että tiedosto on oikea varmuuskopio.');return;}
+  if(!inc||typeof inc!=='object'||Array.isArray(inc)){alert('Tuontivirhe: tiedosto ei ole varmuuskopio.');return;}
+  if(modal)modal.remove();
+  const m3=document.createElement('div');
+  m3.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9999;display:flex;align-items:flex-end;justify-content:center';
+  const box=document.createElement('div');
+  box.style.cssText='background:var(--card);border-radius:20px 20px 0 0;padding:20px;width:100%;max-width:480px;padding-bottom:calc(20px + env(safe-area-inset-bottom,0px))';
+  const n=function(k){return Array.isArray(inc[k])?inc[k].length:0;};
+  box.innerHTML='<div style="font-size:16px;font-weight:600;margin-bottom:6px">Miten data tuodaan?</div>'+
+    '<div style="font-size:12px;color:var(--t2);margin-bottom:12px">Varmuuskopiossa: kisoja '+n('comps')+', tapahtumia '+n('events')+', putti-sessioita '+n('putti_sessions')+'.</div>'+
+    '<button id="imp-merge" style="width:100%;background:var(--g);color:#fff;border:none;padding:13px;border-radius:10px;font-size:14px;font-weight:600;margin-bottom:6px;cursor:pointer">Yhdistä nykyiseen dataan</button>'+
+    '<div style="font-size:11px;color:var(--t3);margin-bottom:10px">Lisää vain puuttuvat. Olemassa olevia merkintöjä ei muuteta.</div>'+
+    '<button id="imp-restore" style="width:100%;background:none;border:1.5px solid var(--rd);color:var(--rd);padding:13px;border-radius:10px;font-size:14px;font-weight:600;margin-bottom:6px;cursor:pointer">Palauta kokonaan</button>'+
+    '<div style="font-size:11px;color:var(--t3);margin-bottom:10px">Korvaa kaiken nykyisen datan varmuuskopiolla. Nykyisestä otetaan kopio talteen. Jos Gist-synkronointi on käytössä, tarkista tulos synkronoinnin jälkeen.</div>'+
+    '<button id="imp-cancel2" style="width:100%;background:none;border:none;color:var(--t3);padding:10px;font-size:14px;cursor:pointer">Peruuta</button>';
+  m3.appendChild(box);document.body.appendChild(m3);
+  document.getElementById('imp-cancel2').onclick=function(){m3.remove();};
+  document.getElementById('imp-merge').onclick=function(){processImportData(jsonStr,m3,'merge');};
+  document.getElementById('imp-restore').onclick=function(){
+    if(!confirm('Korvataanko kaikki nykyinen data varmuuskopiolla? Nykyisestä otetaan kopio talteen.'))return;
+    processImportData(jsonStr,m3,'restore');
+  };
+}
+function processImportData(jsonStr,modal,mode){
   try{
-    const inc=JSON.parse(jsonStr.trim());
+    const inc=fpClean(JSON.parse(jsonStr.trim()));
+    if(mode==='restore'){
+      if(!inc||typeof inc!=='object'||Array.isArray(inc))throw new Error('tiedosto ei ole varmuuskopio');
+      const KNOWN=['ratings','speeds','events','comps','metrix','goals','putti_sessions','profile','throw_sets','sub_checks','done_map'];
+      if(!KNOWN.some(function(k){return inc[k]!==undefined;}))throw new Error('tiedostosta ei löytynyt tunnettuja tietoja, palautusta ei tehty');
+      const prev=localStorage.getItem(SK);
+      if(prev){try{localStorage.setItem('fp_pre_restore_v1',prev);}catch(e){throw new Error('nykyisen datan kopiota ei voitu tallentaa, palautusta ei tehty');}}
+      localStorage.setItem(SK,JSON.stringify(inc));
+      if(modal)modal.remove();
+      alert('✓ Data palautettu kokonaan. Edellinen data on tallessa avaimessa fp_pre_restore_v1.');
+      location.reload();
+      return;
+    }
     // Array fields - merge by ID
     const ARRAY_FIELDS=['ratings','speeds','events','comps','metrix','goals','putti_sessions','chat_history','coach_notes'];
     // Object fields - copy directly
@@ -7027,7 +7070,7 @@ function importFromPaste(modal){
   ta.style.cssText='width:100%;height:160px;font-size:11px;border:1.5px solid var(--border);border-radius:8px;padding:8px;font-family:monospace;margin:10px 0';
   const importBtn=document.createElement('button');importBtn.textContent='Tuo data';
   importBtn.style.cssText='width:100%;background:var(--g);color:#fff;border:none;padding:13px;border-radius:10px;font-size:14px;font-weight:600;cursor:pointer';
-  importBtn.onclick=()=>processImportData(ta.value,m2);
+  importBtn.onclick=()=>askImportMode(ta.value,m2);
   const cancelBtn=document.createElement('button');cancelBtn.textContent='Peruuta';
   cancelBtn.style.cssText='width:100%;background:none;border:none;color:var(--t3);padding:10px;font-size:14px;cursor:pointer';
   cancelBtn.onclick=()=>m2.remove();
@@ -7109,7 +7152,8 @@ function syncAllCompsToCalendar(){
     if(!hash.startsWith('#import=')) return;
     const encoded = hash.slice(8);
     const jsonStr = decodeURIComponent(encoded);
-    const inc = JSON.parse(jsonStr);
+    if(!confirm('Linkissä on dataa tuotavaksi FrisbeeProhon. Tuodaanko se? Hyväksy vain, jos loit linkin itse.')){history.replaceState(null,'',window.location.pathname);return;}
+    const inc = fpClean(JSON.parse(jsonStr));
     const ARRAY_FIELDS=['ratings','speeds','events','comps','metrix','goals','putti_sessions','chat_history','coach_notes'];
     let cur={};try{cur=JSON.parse(localStorage.getItem(SK)||'{}')}catch(e){}
     ARRAY_FIELDS.forEach(f=>{

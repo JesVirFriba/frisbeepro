@@ -17,7 +17,7 @@ Tämä tiedosto kertoo sovelluksen säännöt. Henkilökohtaisia tietoja tähän
 
 ## Tarkistukset ennen julkaisua
 1. Syntaksitarkistus Nodella `index.html`:n skriptille. Pakollinen.
-2. `node tests/run.js`. Tunnetut vanhat virheet: 7 putti-taulukkotestiä tiedostossa `tests/ohjelma-muutokset.test.js`. Uusia virheitä ei saa tulla.
+2. `node tests/run.js` (kesto noin 2,5 min). Kaikkien testien pitää mennä läpi (22.12.2026: 391+ tarkistusta, ei tunnettuja virheitä).
 3. Katso, että live-sivu sisältää muutoksen julkaisun jälkeen.
 
 ## Julkaisureitti
@@ -28,3 +28,10 @@ Tämä tiedosto kertoo sovelluksen säännöt. Henkilökohtaisia tietoja tähän
 
 ## Valmennus
 - Heittotekniikan ja valmennuksen muistiinpanot ovat käyttäjän tietokoneella Friba-kansion Valmennus-alikansiossa (`valmennuspaivakirja.md`). Lue se ennen valmennus- tai tekniikkatyötä ja päivitä session lopussa. Sitä ei tallenneta pilveen eikä tähän repoon.
+
+## Turvallisuus (lisätty 22.12.2026)
+- Käyttäjän kirjoittamat tekstit (nimet, muistiinpanot, tavoitteet, chat-historia) näytetään `esc()`-funktion läpi, kun ne menevät `innerHTML`:ään. Uusi renderöinti = käytä `esc()`.
+- Ulkopuolelta tuleva data (tuonti, linkki) kulkee `fpClean()`-funktion läpi. Linkkituonti (`#import=`) kysyy aina vahvistuksen.
+- `index.html` sisältää Content-Security-Policy-metan. Jos sovellus alkaa käyttää uutta ulkoista osoitetta (fetch, kuva, fontti), lisää se CSP:hen (`connect-src` / `img-src` / `font-src`), muuten selain estää sen. Nyt sallitut: api.github.com, gist.githubusercontent.com, discgolfmetrix.com, Google Fonts.
+- Varmuuskopion tuonnissa valitaan Yhdistä (vain puuttuvat) tai Palauta kokonaan (edellinen data jää avaimeen `fp_pre_restore_v1`). Vioittunut päädata siirtyy avaimeen `fp_corrupt_*` ja sovellus käynnistyy tyhjällä.
+- Testit: `tests/turvallisuus.test.js`.
