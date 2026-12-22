@@ -28,7 +28,7 @@ setTimeout(()=>{ console.log(w.eval(`(function(){
   ok('vointi alle omaa tasoa 2 pv -> keltainen', loadSignals(td).level==='yellow');
   set('wb_'+sh(-2),{sleep:2,energy:2,sore:4,mot:2}); ok('vointi alle 3 pv -> punainen', loadSignals(td).level==='red');
   set('wb_'+sh(-2),{sleep:4,energy:5,sore:1,mot:4}); wbSet('pain','4'); ok('kaksi keltaista -> punainen', loadSignals(td).level==='red'&&loadSignals(td).yellow===2);
-  const h=wbCardHtml(); ok('vointikortti renderöityy', /Vointi tänään/.test(h)&&/Punainen/.test(h)&&/Sairauden oireita/.test(h));
+  window.wbExpand=false; const hc=wbCardHtml(); ok('täytetty vointikortti kutistuu yhdelle riville (Muokkaa)', /Muokkaa/.test(hc)&&!/Sairauden oireita/.test(hc), hc.length); window.wbExpand=true; const h=wbCardHtml(); ok('vointikortti renderöityy', /Vointi tänään/.test(h)&&/Punainen/.test(h)&&/Sairauden oireita/.test(h));
   ok('wb_ ei synkkaudu (local-only)', FP_LOCAL_ONLY.test('wb_'+td)&&!Object.keys(fpStripLocal({['wb_'+td]:1,x:2})).some(k=>k.indexOf('wb_')===0));
  });
  return R.join('\\n'); })()`)); if(errors&&errors.length)console.log('ERRORS',errors.slice(0,3)); process.exit(0); },1500);
