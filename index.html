@@ -2579,7 +2579,7 @@ function lightWindowOf(ds){
 }
 // Paluuportaat (päätös 15.12.2026): lomalta/kevennyksestä 2 vk, sairaudesta 3 vk. f = heittosarjojen kerroin, sf = nopeusheittojen kerroin.
 // Joulukuun 2026 kevennys (loppuu ennen 1.1.2027) ja sitä ennen alkaneet sairausjaksot käyttävät vanhaa 1 viikon paluuta. Loman jälkeen toisena paluuviikkona on jo ohjelmassa oleva kevennysviikko (vk 16).
-const RET_LADDER_KEV=[{f:0.7,sf:0.5},{f:0.85,sf:0.7}];
+const RET_LADDER_KEV=[{f:0.7,sf:0.5},{f:0.85,sf:0.85}];
 const RET_LADDER_SICK=[{f:0.6,sf:0.4},{f:0.75,sf:0.6},{f:0.9,sf:0.8}];
 function retStep(from,ds,ladder){const k=Math.min(ladder.length-1,Math.max(0,Math.floor(daysBetweenDs(from,ds)/7)));return Object.assign({wk:k+1,of:ladder.length},ladder[k]);}
 function returnWindowOf(ds){
@@ -2609,11 +2609,11 @@ function throwProgramFor(ds,mode){
   const key=effMode==='nop'?'heitto_nop':'heitto_tek';
   const days=plan.filter(d=>d.sessions.includes(key)).map(d=>d.date);
   const di=days.indexOf(ds);
-  let cw,ns,title,pick;
+  let cw,ns,title,pick,nsOv=null;
   if(ph>=3||effMode==='nop'){
     const m=Math.max(1,Math.floor(daysBetweenDs(PROGRAM.p3.wk1,ws)/7)+1);
     cw=5+((m-1)%4); ns='s'+m;
-    if(effMode==='nop'){pick=di>=0?[['n1','n2'][Math.min(di,1)]]:null; title='Nopeusblokki – viikko '+cw+' (nopeusjakson vko '+m+')';}
+    if(effMode==='nop'){pick=di>=0?[['n1','n2'][Math.min(di,1)]]:null; title='Nopeusblokki – viikko '+cw+' (nopeusjakson vko '+m+')'; if(di>=0)nsOv=thSpeedSets(m,Math.min(di,1));}
     else{pick=['t1m']; title='Tekniikan ylläpito – viikko '+cw+' (nopeusjakson vko '+m+')';}
   }else{
     cw=((n-1)%4)+1; ns='p'+n;
@@ -2632,14 +2632,19 @@ function throwProgramFor(ds,mode){
   if(ret&&ret.noSpeed&&!ret.light)extra+=' Ei nopeusheittoja tänään (kevyt paluupäivä, RPE 2–4).';
   if(ret&&ret.light)extra+=' KEVENNYSJAKSO: sarjat −'+Math.round((1-ret.factor)*100)+' %, ei nopeusheittoja, teho RPE 2–5 (alle ~80 % omasta nopeudesta).';
   else if(ret&&!(effMode==='tek'&&ph<=2&&n===15))extra+=' PALUU '+ret.label.toUpperCase()+(ret.wk?' (vk '+ret.wk+'/'+ret.of+')':'')+': sarjat noin −'+Math.round((1-(ret.factor||ret.f||0.7))*100)+' %, nopeusheitot −'+Math.round((1-(ret.sf||0.5))*100)+' %. Palaa rauhallisesti, älä hae kovinta vauhtia heti.';
-  return {cw,ns,title,pick,note:note+extra,n,ph,effMode,ret:ret};
+  return {cw,ns,title,pick,note:note+extra,n,ph,effMode,ret:ret,nsOv:nsOv};
 }
+// Nopeusjakson maksiminopeussarjat per sessio (22.12.2026): pehmeä aloitus ja nousu enintään noin 20 % viikossa (alussa 8 heiton askel).
+// Vko 1-4: ramppi 24 -> 32 -> 40 -> 48 heittoa/vk; sen jälkeen 4 vk aalto 48 -> 56 -> 64 -> 72. i = 0 (ti, n1) tai 1 (la, n2).
+const TH_SPEED_RAMP=[[2,1],[2,2],[3,2],[3,3]], TH_SPEED_WAVE=[[3,3],[4,3],[4,4],[5,4]];
+function thSpeedSets(m,i){const t=m<=4?TH_SPEED_RAMP[Math.max(0,m-1)]:TH_SPEED_WAVE[(m-5)%4]; return t[i];}
 // Mukauta session sisältö vaiheen ja viikon mukaan (80 % teho vk 1–2, Vaihe 2: nopeusheitot molempina päivinä)
 function thAdapt(sess,prog){
+  if(prog&&prog.nsOv!=null&&prog.effMode==='nop'){sess=Object.assign({},sess,{exercises:sess.exercises.map(function(e){return /Maksiminopeus/.test(e.name||'')?Object.assign({},e,{totalSets:prog.nsOv}):e;})});}
   const fct=(prog&&prog.ret&&(prog.ret.factor||prog.ret.f))||0.7; const spf=(prog&&prog.ret&&prog.ret.sf)||0.5; const rtag=function(sp){return (prog&&prog.ret&&prog.ret.light)?' · kevennysjakso −'+Math.round((1-fct)*100)+' %':' · paluu '+(prog&&prog.ret?prog.ret.label:'lomalta')+(prog&&prog.ret&&prog.ret.wk?' vk '+prog.ret.wk+'/'+prog.ret.of:'')+' '+(sp?'−'+Math.round((1-spf)*100)+' %':'noin −'+Math.round((1-fct)*100)+' %');};
   if(prog&&prog.ret&&(prog.effMode!=='tek'||prog.ph>2)){   // paluuviikko muissa kuin Vaiheen 1–2 tekniikkaviikoissa
     const isSp=function(e){return /Nopeusheitot|Nopeusblokki|nopeus/i.test(e.name||'');};
-    let ex2=sess.exercises.map(function(e){if(!e.totalSets)return e;const s2=isSp(e);return Object.assign({},e,{totalSets:Math.max(2,Math.round(e.totalSets*(s2?spf:fct))),detail:(e.detail||'')+rtag(s2)});});
+    let ex2=sess.exercises.map(function(e){if(!e.totalSets)return e;const s2=isSp(e);return Object.assign({},e,{totalSets:Math.max(2,(s2&&spf>=0.85?Math.ceil:Math.round)(e.totalSets*(s2?spf:fct))),detail:(e.detail||'')+rtag(s2)});});
     if(prog.ret.noSpeed)ex2=ex2.filter(function(e){return !isSp(e);});
     return Object.assign({},sess,{exercises:ex2});
   }
@@ -2662,7 +2667,7 @@ function thAdapt(sess,prog){
   // Paluuviikko lomalta (vk 15, 19.–24.1.): sarjat −30 %, nopeusheitot −50 %
   if(prog.ret||prog.n===15){
     const rl=prog.ret?prog.ret.label:'lomalta';
-    exs=exs.map(function(e){if(!e.totalSets)return e;const sp2=isSpeed(e);return Object.assign({},e,{totalSets:Math.max(2,Math.round(e.totalSets*(sp2?spf:fct))),detail:(e.detail||'')+rtag(sp2)});});
+    exs=exs.map(function(e){if(!e.totalSets)return e;const sp2=isSpeed(e);return Object.assign({},e,{totalSets:Math.max(2,(sp2&&spf>=0.85?Math.ceil:Math.round)(e.totalSets*(sp2?spf:fct))),detail:(e.detail||'')+rtag(sp2)});});
     if(prog.ret&&prog.ret.noSpeed)exs=exs.filter(function(e){return !isSpeed(e);});
   }
   // Testiviikon terävöitys (vk 8, tiistai): lyhyt nopeusannos pitää intensiteetin yllä ennen su 6.12. testiä
@@ -3952,7 +3957,7 @@ function strLomaSuggest(sp,ex){
 const STR_M_DATA=[{id:'strM',name:'Voima – ylläpito (1× viikossa)',exercises:['sa2','sb1','sy1','sb3'].map(id=>STR_DATA.flatMap(s=>s.exercises).find(e=>e.id===id))}];
 const STR_P2_SETS={sa2:3,sb1:3,sj3:2,sj4:2,sj5:2,sj7:3,sj8:2,sy1:3,sb3:3,sy3:3,sy4:2,sy5:2,sy7:2,sy8:2};
 function strCfgP1(ex,wk){return{sets:ex.sets[wk-1],reps:ex.reps,rpe:ex.sp?null:'RIR '+STR_RIR[wk-1]+(wk===8?' · kevennys, painot −10 %':''),lo:ex.lo,hi:ex.hi};}
-function strCfgP2(ex,wk){if(ex.sp)return{sets:ex.sets[6],reps:ex.reps,rpe:null,lo:ex.lo,hi:ex.hi};const s=STR_P2_SETS[ex.id]||2;return{sets:wk===8?Math.max(1,s-1):s,reps:ex.reps,rpe:'RIR 3 · nopea konsentrinen'+(wk===8?' · kevennys, painot −10 %':''),lo:ex.lo,hi:ex.hi};}
+function strCfgP2(ex,wk){if(ex.sp)return{sets:wk===8?Math.max(1,Math.round(ex.sets[6]*0.75)):ex.sets[6],reps:ex.reps,rpe:null,lo:ex.lo,hi:ex.hi};const s=STR_P2_SETS[ex.id]||2;return{sets:wk===8?Math.max(1,s-1):s,reps:ex.reps,rpe:'RIR 3 · nopea konsentrinen'+(wk===8?' · kevennys, painot −10 %':''),lo:ex.lo,hi:ex.hi};}
 function strCfgP3(ex,wk){const d=wk%4===0;return{sets:d?1:2,reps:ex.reps,rpe:'RIR 2'+(d?' · kevennysviikko (−1 sarja)':''),lo:ex.lo,hi:ex.hi};}
 function strCfgP4(ex,wk){return{sets:2,reps:ex.reps,rpe:'RIR 4 · kevyt, viimeistään 5 pv ennen kisaa',lo:ex.lo,hi:ex.hi};}
 function strCfgC(ex,wk){return{sets:ex.sets[0],reps:ex.reps,rpe:null,lo:ex.lo,hi:ex.hi};}
