@@ -41,4 +41,6 @@ Tämä tiedosto kertoo sovelluksen säännöt. Henkilökohtaisia tietoja tähän
 - Testi: `tests/video.test.js` varmistaa, ettei välilehti palaa.
 
 ## Tänään-kortti, jakson tavoite ja viikkokatsaus (23.12.2026)
+- `garminChip`: maanantain Garmin-kuittaus (`garmin_<ma-pvm>`), siirtyy tähän päivään kunnes tehty. Testi: `tests/garmin-merkki.test.js`.
+- Päivämäärät aina `dateStr(new Date())`, ei `toISOString()` (UTC näyttää ulkomailla väärän päivän). Tapahtumien nimet aina `esc()`:n läpi.
 - `wbCardHtml` (päivän ohje ja kevennys `kevenna_<pvm>`), `goalCardHtml`, `weekReviewHtml` (vain su ja ma). Testit: `tests/tanaan-kortti.test.js`, `tests/viikkokatsaus.test.js`.

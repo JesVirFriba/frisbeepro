@@ -1115,6 +1115,15 @@ function setKierros(date,data){
   m[date]=data;
   set('kierros_map',m);
 }
+// Garmin-viikkoyhteenveto: muistutus joka maanantai (ei loman keskellä). Oma kuittaus, ei vaikuta päivän treenien tehty-tilaan. Kuittaus toimii myös jälkikäteen.
+function garminDay(ds){return ds>='2026-12-28'&&new Date(ds+'T12:00:00').getDay()===1&&!(vacationOf(ds)&&vacationOf(wbShift(ds,1)));}
+function garminToggle(ds){set('garmin_'+ds,get('garmin_'+ds)?null:true);renderTrain();}
+function garminChip(row){   // kuittaamaton merkki siirtyy maanantailta tähän päivään, kunnes se on tehty
+  const ds=weekStartOf(row); if(!garminDay(ds))return '';
+  const on=!!get('garmin_'+ds), today=dateStr(new Date());
+  if(row!==((!on&&today>ds&&today<=wbShift(ds,6))?today:ds))return '';
+  return '<span class="sess-chip" role="button" aria-pressed="'+on+'" onclick="event.stopPropagation();garminToggle(\''+ds+'\')" style="font-size:11px;padding:2px 8px;border-radius:20px;cursor:pointer;flex-shrink:0;font-weight:'+(on?600:500)+';background:'+(on?'var(--gl)':'#E0F2F1')+';color:'+(on?'var(--gd)':'#00574B')+';border:1px solid '+(on?'var(--g)':'transparent')+'">'+(on?'✓':'○')+' Garmin</span>';
+}
 function getSubChecks(date){
   return (get('sub_checks')||{})[date] || {};
 }
@@ -1633,7 +1642,7 @@ function renderProfile(){
     +'<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:8px"><div style="font-size:21px;font-weight:700;line-height:1.2;min-width:0">'+heroTitle(todayPlan.note)+'</div>'
     +'<button class="home-cta" onclick="openToday()">'+(isCompToday?'Kisapäivä':'Avaa')+'</button></div>'
     +'<div style="font-size:13px;color:var(--herot);margin-top:12px;line-height:1.5">'+clean(coachMsg).replace(/\s*Seuraava testi: \d+\.\d+\. \(\d+ pv\)\./,'')+'</div>'
-    +(nextComp&&!isCompToday?'<div style="font-size:12px;color:var(--herot);margin-top:8px">Seuraava kisa: <b style="color:#fff">'+(nextComp.name||'Kisa')+'</b> · '+daysToComp+' pv</div>':'')
+    +(nextComp&&!isCompToday?'<div style="font-size:12px;color:var(--herot);margin-top:8px">Seuraava kisa: <b style="color:#fff">'+esc(nextComp.name||'Kisa')+'</b> · '+daysToComp+' pv</div>':'')
     +'<button class="home-food" onclick="showPg(\'food\')">Ruoka · '+fp.label.toLowerCase()+' '+kcalFmt(fp.kcal)+' kcal · '+fdone+'/'+fp.meals.length+' <span>›</span></button></div>';
   const brk=trainBreakInfo(todayStr);
   if(brk)h+='<div class="card card-p" id="break-card" style="background:var(--al);border:1px solid var(--ad)"><div style="font-size:13px;font-weight:700;color:var(--ad)">⏸️ Treenitauko: '+brk.gap+' päivää</div><div style="font-size:12px;color:var(--ad);margin-top:4px;line-height:1.5">Viimeisin kirjattu treeni oli '+fiDate(brk.last)+'. Jos olet pitänyt taukoa, palaa rauhallisesti: kevennys ei sisällä voimaa eikä nopeusheittoja, ja heitto on −40 %. Putti ja liikkuvuus pysyvät normaaleina.</div><div style="display:flex;gap:8px;margin-top:10px"><button class="btn btn-sm" onclick="addBreakLight('+brk.days+')">Lisää '+brk.days+' pv kevennys alkaen tänään</button><button class="btn btn-out btn-sm" onclick="dismissBreak()">Ei nyt</button></div></div>';
@@ -2755,7 +2764,7 @@ function openDevTab(tab){
 // Karsitaan otsikosta apuharjoitteet (merkit näyttävät ne jo): "Voima A + iltaliikkuvuus (…) + hermosto" -> "Voima A"
 function shortDayTitle(note){
   const s=String(note||'').replace(/\s*\+\s*(hermosto|peruskunto\s*\d+\s*min|täysi liikkuvuus|iltaliikkuvuus(\s*\([^)]*\))?)/gi,'').trim();
-  return s||String(note||'');
+  return esc(s||String(note||''));   // tapahtuman nimi on käyttäjän tekstiä
 }
 function sessionChipLabel(s,ds){
   const sc=SESSION_COLORS[s]||SESSION_COLORS.lepo;
@@ -3211,8 +3220,8 @@ function weekReview(off){
   const dates=getWeekDates(off).map(function(d){return dateStr(d);}), plan=buildWeekPlan(getWeekDates(off));
   const r={dates:dates,done:0,total:0,tek:0,nop:0,wb:[],pain:-1,painDays:0,sick:false};
   plan.forEach(function(d){
-    const tr=d.intensity!=='rest'&&d.intensity!=='comp'; const sc=getSubChecks(d.date), did=!!getDone(d.date)||Object.keys(sc).some(function(k){return sc[k];});
-    if(tr){r.total++;if(did)r.done++;}
+    const sc=getSubChecks(d.date), any=Object.keys(sc).length>0, whole=!!getDone(d.date);
+    if(d.intensity!=='comp')d.sessions.forEach(function(x){if(x==='lepo')return;r.total++;if(any?sc[x]:whole)r.done++;});
     const v=getThrowVolume(d.date)||0; if(d.sessions.indexOf('heitto_nop')>=0)r.nop+=v;else r.tek+=v;
     const w=wbGet(d.date),q=wbScore(w),p=wbPain(d.date); if(q!=null)r.wb.push(q); if(p>r.pain)r.pain=p; if(p>3)r.painDays++; if(w.sick)r.sick=true;
   });
@@ -3238,7 +3247,7 @@ function weekReviewHtml(){
   const row=function(l,v){return '<div style="display:flex;gap:8px;font-size:13px;line-height:1.7"><span style="width:64px;flex:none;color:var(--t2)">'+l+'</span><span style="min-width:0">'+v+'</span></div>';};
   const t=a.tek+a.nop, tb=b.tek+b.nop; let adv=weekAdvice(a,b,wbShift(a.dates[0],7)); if(dow===1)adv=adv.replace('Ensi viikko','Tämä viikko').replace('ensi viikolla','tällä viikolla');
   return '<div class="card card-p" id="week-review" style="margin-bottom:12px;border-left:3px solid #378ADD"><div style="font-size:11px;color:var(--t2)">Viikkokatsaus '+f(a.dates[0])+'–'+f(a.dates[6])+'</div><div style="font-size:15px;font-weight:700;margin:1px 0 6px;line-height:1.35">'+adv+'</div>'
-   +row('Treenit',a.done+'/'+a.total+' tehty')
+   +row('Treenit',a.done+'/'+a.total+' harjoitusta tehty')
    +row('Heitot',t+(a.nop?' (nopeuspäivinä '+a.nop+')':'')+' · edellinen viikko '+tb)
    +row('Vointi',a.wbAvg==null?'ei kirjauksia':n1(a.wbAvg)+'/20'+(b.wbAvg!=null?' · edellinen viikko '+n1(b.wbAvg):'')+(a.pain>=0?' · kipu enintään '+a.pain:''))+'</div>';
 }
@@ -3246,7 +3255,7 @@ function renderWeekView() {
   const cont = document.getElementById('train-content');
   const weekDates = getWeekDates(weekViewOffset);
   const plan = buildWeekPlan(weekDates);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = dateStr(new Date());
   const weekStart = dateStr(weekDates[0]).slice(5).replace('-', '.');
   const weekEnd = dateStr(weekDates[6]).slice(5).replace('-', '.');
 
@@ -3396,18 +3405,18 @@ function renderWeekView() {
         return `<span class="sess-chip" onclick="event.stopPropagation();toggleSubCheck('${day.date}','${s}')" style="font-size:11px;padding:2px 8px;border-radius:20px;cursor:pointer;flex-shrink:0;font-weight:${sd?600:500};background:${sd?'var(--gl)':ssc.bg};color:${sd?'var(--gd)':ssc.col};border:1px solid ${sd?'var(--g)':'transparent'}">${sd?'✓':'○'} ${lbl}</span>`;
       }
       return `<span style="font-size:11px;padding:2px 7px;border-radius:20px;background:${ssc.bg};color:${ssc.col};font-weight:500;flex-shrink:0">${lbl}</span>`;
-    }).join('');
+    }).join('') + garminChip(day.date);
     const tagStyle = 'display:flex;align-items:center;gap:8px;padding:10px 12px;background:'+(isDone?'var(--gl)':cardBg)+';border-radius:var(--r);margin-bottom:6px;box-shadow:0 0 0 1px var(--border);border:'+(isDone?'1.5px solid var(--g)':cardBorder)+';opacity:'+opacity+';width:100%;text-align:left;font-family:inherit;cursor:'+(clickable?'pointer':'default');
 
     h += '<div'+onclickAttr+' style="'+tagStyle+'">';
     h += '<div style="width:36px;flex-shrink:0;text-align:center">';
     h += '<div style="font-size:11px;font-weight:700;color:'+(isDone?'var(--gd)':dayCol)+';text-transform:uppercase">'+day.day+'</div>';
-    h += '<div style="font-size:22px;line-height:1.2">'+(isDone?'✅':day.icon)+'</div>';
+    h += '<div style="font-size:22px;line-height:1.2">'+(isDone?'✅':esc(day.icon))+'</div>';
     h += '<div style="font-size:11px;color:var(--t3)">'+day.date.slice(8)+'.</div>';
     h += '</div>';
     h += '<div style="flex:1;min-width:0">';
     h += '<div style="font-size:12px;font-weight:600;color:'+(isDone?'var(--gd)':textCol)+';margin-bottom:4px;line-height:1.3">'+shortDayTitle(day.note)+(isDone?' – tehty':'')+'</div>';
-    h += '<div style="display:flex;gap:3px;flex-wrap:wrap">'+badges+'</div>';
+    h += '<div style="display:flex;gap:3px;flex-wrap:wrap;align-items:center">'+badges+'</div>';
     if(day.swapFrom)h += '<div style="font-size:11px;color:var(--t3);margin-top:3px">⇄ siirretty (alk. '+day.swapFrom.slice(8)+'.)</div>';
     h += '</div>';
     { const pi=plan.indexOf(day);
@@ -6113,8 +6122,8 @@ function renderViikkokisa(){
   const events=get('events')||[];
   const vkEvent=events.find(e=>e.type==='viikkokisa'&&e.date===today)
     || events.find(e=>e.type==='viikkokisa'&&e.date>=today);
-  const kisaNimi=vkEvent?vkEvent.name:'Viikkokisa';
-  const kisaNote=vkEvent&&vkEvent.note?vkEvent.note:'';
+  const kisaNimi=vkEvent?esc(vkEvent.name):'Viikkokisa';
+  const kisaNote=vkEvent&&vkEvent.note?esc(vkEvent.note):'';
 
   // Haetaan viimeisimmät tavoitteet kierros_mapista jos löytyy
   const kierros=get('kierros_map')||{};
