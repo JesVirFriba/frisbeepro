@@ -2647,11 +2647,11 @@ function throwProgramFor(ds,mode){
   const key=effMode==='nop'?'heitto_nop':'heitto_tek';
   const days=plan.filter(d=>d.sessions.includes(key)).map(d=>d.date);
   const di=days.indexOf(ds);
-  let cw,ns,title,pick,nsOv=null;
+  let cw,ns,title,pick,nsOv=null,nsPer=4;
   if(ph>=3||effMode==='nop'){
     const m=Math.max(1,Math.floor(daysBetweenDs(PROGRAM.p3.wk1,ws)/7)+1);
     cw=5+((m-1)%4); ns='s'+m;
-    if(effMode==='nop'){pick=di>=0?[['n1','n2'][Math.min(di,1)]]:null; title='Nopeusblokki – viikko '+cw+' (nopeusjakson vko '+m+')'; if(di>=0)nsOv=thSpeedSets(m,Math.min(di,1));}
+    if(effMode==='nop'){pick=di>=0?[['n1','n2'][Math.min(di,1)]]:null; title='Nopeusblokki – viikko '+cw+' (nopeusjakson vko '+m+')'; if(di>=0){nsOv=thSpeedWeek(m)[Math.min(di,1)];nsPer=thSpeedWeek(m)[2];}}
     else{pick=['t1m']; title='Tekniikan ylläpito – viikko '+cw+' (nopeusjakson vko '+m+')';}
   }else{
     cw=((n-1)%4)+1; ns='p'+n;
@@ -2664,21 +2664,24 @@ function throwProgramFor(ds,mode){
   if(effMode==='tek'&&ph===2)extra+=' Vaihe 2: nopeusheitot molempina päivinä (ti ja la), harjoitevolyymi pienempi.';
   if(effMode==='tek'&&ph<=2&&(n===8||n===16))extra+=' KEVENNYSVIIKKO: sarjat '+(n===16?'noin −25':'−45')+' %, teho ennallaan'+(n===8?' (testi su 6.12.)':'')+'.'+(n===8?' Tiistaina lyhyt terävöitys: 2 × 4 nopeaa heittoa.':'');
   if(effMode==='tek'&&ph<=2&&n===15)extra+=' PALUU LOMALTA: sarjat noin −30 %, nopeusheitot −50 %. Palaa rauhallisesti, älä hae kovinta vauhtia heti.';
+  if(ph===3&&p3Deload(ds)){title+=' · kevennysviikko'; if(effMode==='nop')extra+=' KEVENNYSVIIKKO: noin neljännes vähemmän nopeusheittoja. Vauhti täysi, sarjat lyhyitä.';}
   const lwT=lightWindowOf(ds);
   let ret=lwT?{from:lwT.date,to:lwT.dateTo,label:'kevennysjakso',factor:lwT.throwFactor||0.6,noSpeed:true,skipPutti:true,light:true}:returnWindowOf(ds);
   if(ret&&(get('events')||[]).some(function(e){return e&&e.type==='palautus'&&e.date===ds&&e.noSpeed;}))ret=Object.assign({},ret,{noSpeed:true});
   if(ret&&ret.noSpeed&&!ret.light)extra+=' Ei nopeusheittoja tänään (kevyt paluupäivä, RPE 2–4).';
   if(ret&&ret.light)extra+=' KEVENNYSJAKSO: sarjat −'+Math.round((1-ret.factor)*100)+' %, ei nopeusheittoja, teho RPE 2–5 (alle ~80 % omasta nopeudesta).';
   else if(ret&&!(effMode==='tek'&&ph<=2&&n===15))extra+=' PALUU '+ret.label.toUpperCase()+(ret.wk?' (vk '+ret.wk+'/'+ret.of+')':'')+': sarjat noin −'+Math.round((1-(ret.factor||ret.f||0.7))*100)+' %, nopeusheitot −'+Math.round((1-(ret.sf||0.5))*100)+' %. Palaa rauhallisesti, älä hae kovinta vauhtia heti.';
-  return {cw,ns,title,pick,note:note+extra,n,ph,effMode,ret:ret,nsOv:nsOv};
+  return {cw,ns,title,pick,note:note+extra,n,ph,effMode,ret:ret,nsOv:nsOv,nsPer:nsPer};
 }
-// Nopeusjakson maksiminopeussarjat per sessio (22.12.2026): pehmeä aloitus ja nousu enintään noin 20 % viikossa (alussa 8 heiton askel).
-// Vko 1-4: ramppi 24 -> 32 -> 40 -> 48 heittoa/vk; sen jälkeen 4 vk aalto 48 -> 56 -> 64 -> 72. i = 0 (ti, n1) tai 1 (la, n2).
-const TH_SPEED_RAMP=[[2,1],[2,2],[3,2],[3,3]], TH_SPEED_WAVE=[[3,3],[4,3],[4,4],[5,4]];
-function thSpeedSets(m,i){const t=m<=4?TH_SPEED_RAMP[Math.max(0,m-1)]:TH_SPEED_WAVE[(m-5)%4]; return t[i];}
+// Nopeusjakson maksiminopeusheitot (hyväksytty 23.12.2026): joka 4. viikko on kevennysviikko, noin -25 % edellisestä. Nousu enintään noin 20 % viikossa (alussa 8 heiton askel).
+// Heittoja/vk: 24 32 40 (30) · 40 48 56 (42) · 48 56 64 (48), sen jälkeen 48. Rivi = [ti-sarjat, la-sarjat, heittoja/sarja]; sarjat tehdään sekä rystyllä että kämmenellä.
+const TH_SPEED_WEEKS=[[2,1,4],[2,2,4],[3,2,4],[3,2,3],[3,2,4],[3,3,4],[4,3,4],[4,3,3],[3,3,4],[4,3,4],[4,4,4],[3,3,4]];
+function thSpeedWeek(m){return TH_SPEED_WEEKS[Math.max(1,Math.min(12,m))-1];}
+function p3WeekOf(ds){return Math.floor(daysBetweenDs(PROGRAM.p3.wk1,weekStartOf(ds))/7)+1;}
+function p3Deload(ds){const m=p3WeekOf(ds);return m>=1&&m<=12&&m%4===0;}
 // Mukauta session sisältö vaiheen ja viikon mukaan (80 % teho vk 1–2, Vaihe 2: nopeusheitot molempina päivinä)
 function thAdapt(sess,prog){
-  if(prog&&prog.nsOv!=null&&prog.effMode==='nop'){sess=Object.assign({},sess,{exercises:sess.exercises.map(function(e){return /Maksiminopeus/.test(e.name||'')?Object.assign({},e,{totalSets:prog.nsOv}):e;})});}
+  if(prog&&prog.nsOv!=null&&prog.effMode==='nop'){sess=Object.assign({},sess,{exercises:sess.exercises.map(function(e){return /Maksiminopeus/.test(e.name||'')?Object.assign({},e,{totalSets:prog.nsOv,detail:(e.detail||'').replace(/\d+\/sarja/,(prog.nsPer||4)+'/sarja')}):e;})});}
   const fct=(prog&&prog.ret&&(prog.ret.factor||prog.ret.f))||0.7; const spf=(prog&&prog.ret&&prog.ret.sf)||0.5; const rtag=function(sp){return (prog&&prog.ret&&prog.ret.light)?' · kevennysjakso −'+Math.round((1-fct)*100)+' %':' · paluu '+(prog&&prog.ret?prog.ret.label:'lomalta')+(prog&&prog.ret&&prog.ret.wk?' vk '+prog.ret.wk+'/'+prog.ret.of:'')+' '+(sp?'−'+Math.round((1-spf)*100)+' %':'noin −'+Math.round((1-fct)*100)+' %');};
   if(prog&&prog.ret&&(prog.effMode!=='tek'||prog.ph>2)){   // paluuviikko muissa kuin Vaiheen 1–2 tekniikkaviikoissa
     const isSp=function(e){return /Nopeusheitot|Nopeusblokki|nopeus/i.test(e.name||'');};
@@ -3140,26 +3143,68 @@ function loadSignals(ds){
   r.level=(r.red>=1||r.yellow>=2)?'red':(r.yellow>=1?'yellow':'green');
   return r;
 }
+// Päivän kevennys (kevenna_<pvm>: 1 = noin -30 %, 2 = noin -50 % ilman nopeusheittoja). Koskee heittoa, voimaa, tehoa ja juoksua. Teho ja painot ennallaan.
+const KEV_F={1:0.7,2:0.5};
+const KEV_SESS=/^(heitto_|voima_|teho$|peruskunto$)/;
+function kevOf(ds){const v=get('kevenna_'+ds);return KEV_F[v]?v:0;}
+// Vähentää koko treenin sarjoja: aina eniten sarjoja sisältävästä liikkeestä, tasatilanteessa viimeisestä. Joka liikkeeseen jää vähintään 1 sarja.
+function kevJako(sets,v){
+  const a=sets.slice(), t=Math.round(a.reduce(function(q,x){return q+x;},0)*(KEV_F[v]||1)); let sum=a.reduce(function(q,x){return q+x;},0);
+  while(sum>t){let k=-1;a.forEach(function(x,i){if(x>1&&(k<0||x>=a[k]))k=i;}); if(k<0)break; a[k]--; sum--;}
+  return a;
+}
+function kevSet(v){const ds=dateStr(new Date());set('kevenna_'+ds,v||0);renderWeekView();}
+function thKevenna(sess,ds){
+  const v=kevOf(ds); if(!v)return sess;
+  const exs=v===2?sess.exercises.filter(function(e){return !/nopeus/i.test(e.name||'');}):sess.exercises;
+  const j=kevJako(exs.map(function(e){return e.totalSets||0;}),v);
+  return Object.assign({},sess,{exercises:exs.map(function(e,i){return e.totalSets?Object.assign({},e,{totalSets:j[i]}):e;})});
+}
+// Jakson tavoite: yksi asia kerrallaan. Vaihdetaan, kun mittaus on tehty ja seuraavasta on päätetty.
+const BLOCK_GOAL={title:'Kämmenen painonsiirto',id:'f1',to:'2027-01-31',test:'25.–31.1.',
+  why:'Jalat eivät vielä auta kämmentä: vauhdilla nopeus on 96,7 km/h ja paikaltaan 99,3 km/h (4.12.).',
+  how:'5 kämmentä paikaltaan ja 5 vauhdilla, Smart Disc päällä.',
+  ok:'Tavoite täyttyy, jos vauhdilla heitetyt ovat nopeampia.'};
+function goalCardHtml(ds){
+  const G=BLOCK_GOAL, d=ld(), pre='thx_ans_'+G.id+'_'; let n=0,y=0;
+  Object.keys(d).forEach(function(k){if(k.indexOf(pre)===0&&d[k]){n++;if(d[k]==='k')y++;}});
+  const end=ds>G.to;
+  return '<div class="card card-p" id="goal-card" style="margin-bottom:12px;border-left:3px solid var(--g)"><div style="font-size:11px;color:var(--t2)">Jakson tavoite</div><div style="font-size:15px;font-weight:700;margin:1px 0 3px">'+G.title+'</div>'
+   +'<div style="font-size:12px;color:var(--t2);line-height:1.5">'+(end?'Jakso on päättynyt. Seuraava tavoite päätetään mittauksen perusteella.':(n?'Tehty '+n+(n===1?' kerran':' kertaa')+', onnistui '+y+'/'+n:'Ei vielä kirjauksia')+' · mittaus '+G.test)+'</div>'
+   +'<details style="margin-top:2px"><summary style="font-size:12px;color:var(--t2);cursor:pointer;padding:6px 0">Miksi ja miten mitataan</summary><div style="font-size:12px;line-height:1.6"><b>Miksi:</b> '+G.why+'<br><b>Mittaus:</b> '+G.how+'<br><b>Päätös:</b> '+G.ok+'</div></details></div>';
+}
 function wbCardHtml(){
   const ds=dateStr(new Date()); const w=wbGet(ds); const sg=loadSignals(ds);
   const wbFilled=wbScore(w)!=null&&w.pain!=null;
-  const col=sg.level==='red'?'#E24B4A':sg.level==='yellow'?'#EF9F27':'#1D9E75';
-  const ic=sg.level==='red'?'🔴':sg.level==='yellow'?'🟡':'🟢';
-  const adv=sg.level==='red'?'Kevennys 7 päivää: heitot −40–50 %, treenikerrat ja lyhyet nopeat sarjat säilyvät, salilla sarjoja −30–40 % samoilla painoilla (8+ toistoa), aerobinen jatkuu. Sairauden oireissa lepää ja lisää kalenteriin Sairaana-loma (paluu 3 vk).':sg.level==='yellow'?'Seuraavat 2–3 päivää heitot −30 %, teho ennallaan, ei Clauden harjoitteita. Tarkista tilanne 3 päivän päästä.':'Jatka ohjelman mukaan.';
+  const pain=wbPain(ds), kev=kevOf(ds), known=wbFilled||sg.level!=='green';
+  const col=!known?'var(--border)':sg.level==='red'?'#E24B4A':sg.level==='yellow'?'#EF9F27':'#1D9E75';
+  const ic=!known?'⚪':sg.level==='red'?'🔴':sg.level==='yellow'?'🟡':'🟢';
+  const lvl=sg.level==='red'?'Punainen':sg.level==='yellow'?'Keltainen':'Vihreä';
+  const tp=(buildWeekPlan(getWeekDates(0)).find(function(d){return d.date===ds;})||{}).sessions||[];
+  const heavy=tp.some(function(x){return KEV_SESS.test(x);}), light=!!(lightWindowOf(ds)||returnWindowOf(ds));
+  let head,txt,btn=0;
+  if(!known){head='Miten voit tänään?';txt='Täytä vointi, niin saat päivän ohjeen.';}
+  else if(w.sick){head='Lepää tänään.';txt='Treeni jatkuu, kun oireet ovat poissa. Jos olet kipeä useamman päivän, lisää kalenteriin Sairaana-loma: paluu on silloin 3 viikkoa.';}
+  else if(pain>=5){head='Älä heitä tänään.';txt='Tee muuta treeniä vain, jos se ei satu. Jos kipu ei hellitä tai pahenee, käytä se ammattilaisella.';}
+  else if(sg.level==='red'){head='Kevennä reilusti.';txt='Noin puolet sarjoista, ei nopeusheittoja. Pidä sama linja noin viikon.';btn=2;}
+  else if(sg.level==='yellow'){head='Kevennä tänään.';txt='Noin 30 % vähemmän sarjoja. Teho ja painot pysyvät samoina.';btn=1;}
+  else{head='Treenaa ohjelman mukaan.';txt=light?'Viikko on jo kevennetty.':'';}
+  if(btn&&!heavy){btn=0;txt='Tänään ei ole raskasta treeniä, joten mitään ei tarvitse keventää.';}
+  if(kev&&!w.sick&&pain<5){head='Treeni on kevennetty.';txt=(kev===2?'Noin puolet sarjoista, ei nopeusheittoja.':'Noin 30 % vähemmän sarjoja.')+' Teho ja painot pysyvät samoina.';}
+  const top='<div style="font-size:11px;color:var(--t2)">Tänään'+(known?' · '+lvl+(sg.reasons.length?': '+sg.reasons.join(', '):''):'')+'</div><div style="font-size:15px;font-weight:700;margin:1px 0 3px">'+ic+' '+head+'</div>'+(txt?'<div style="font-size:12px;color:var(--t2);line-height:1.5">'+txt+'</div>':'')
+   +(kev&&!w.sick&&pain<5?'<button type="button" class="wbb" style="flex:none;padding:0 14px;min-height:44px;margin-top:8px" onclick="kevSet(0)">Peru kevennys</button>':btn?'<button type="button" class="btn" style="width:100%;min-height:44px;margin-top:8px;border:none;background:var(--g);color:#fff;font-weight:700" onclick="kevSet('+btn+')">Kevennä tämä treeni</button>':'');
   const row=function(k,lab,mn,mx){let b='';for(let i=mn;i<=mx;i++)b+='<button type="button" class="wbb'+(w[k]===i?' on':'')+'" onclick="wbSet(\''+k+'\','+i+')">'+i+'</button>';return '<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px"><div style="width:92px;flex:none;font-size:12px;color:var(--t2)">'+lab+'</div><div style="display:flex;gap:4px;flex:1;min-width:0">'+b+'</div></div>';};
   let pb='';for(let i=0;i<=10;i++)pb+='<button type="button" class="wbb'+(w.pain===i?' on':'')+'" style="padding:0;min-height:44px;font-size:13px;min-width:44px;flex:0 0 calc((100% - 15px)/6)" onclick="wbSet(\'pain\','+i+')">'+i+'</button>';
   const n=[];for(let i=1;i<=16;i++){if(wbScore(wbGet(wbShift(ds,-i)))!=null)n.push(1);}
-  const lvl=sg.level==='red'?'Punainen':sg.level==='yellow'?'Keltainen':'Vihreä';
+  const box='<div class="card card-p" id="wb-card" style="margin-bottom:12px;border-left:3px solid '+col+'">'+top;
   if(wbFilled&&!window.wbExpand){
-    return '<div class="card card-p" id="wb-card" style="margin-bottom:12px;border-left:3px solid '+col+'"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><div style="font-size:13px;line-height:1.4;min-width:0"><b>'+ic+' Vointi tänään '+wbScore(w)+'/20</b> · '+(sg.level==='red'?'Punainen':sg.level==='yellow'?'Keltainen':'Vihreä')+(sg.reasons.length?': '+sg.reasons.join(', '):'')+'</div><button type="button" class="wbb" style="flex:none;padding:0 14px;min-height:44px" onclick="window.wbExpand=true;renderWeekView()">Muokkaa</button></div></div>';
+    return box+'<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px"><div style="font-size:12px;color:var(--t2)">Vointi '+wbScore(w)+'/20 · kipu '+w.pain+'/10</div><button type="button" class="wbb" style="flex:none;padding:0 14px;min-height:44px" onclick="window.wbExpand=true;renderWeekView()">Muokkaa</button></div></div>';
   }
-  return '<div class="card card-p" id="wb-card" style="margin-bottom:12px;border-left:3px solid '+col+'"><div style="font-size:13px;font-weight:600;margin-bottom:8px">'+ic+' Vointi tänään</div>'
+  return box+'<div style="font-size:13px;font-weight:600;margin:10px 0 8px">Vointi tänään</div>'
    +row('sleep','Uni',1,5)+row('energy','Energia',1,5)+row('mot','Motivaatio',1,5)+row('musc','Lihakset',1,5)
    +'<div style="font-size:12px;color:var(--t2);margin:8px 0 4px">Kipu käsi / olka / selkä (0–10)</div><div style="display:flex;flex-wrap:wrap;gap:3px;margin-bottom:8px">'+pb+'</div>'
    +'<button type="button" class="wbb'+(w.sick?' on':'')+'" style="flex:none;padding:7px 12px;margin-bottom:8px" onclick="wbSet(\'sick\','+(w.sick?'false':'true')+')">Sairauden oireita</button>'
-   +'<div style="font-size:12px;line-height:1.5"><b>'+lvl+'</b>'+(sg.reasons.length?': '+sg.reasons.join(', '):'')+'</div>'
-   +'<details style="margin-top:4px"><summary style="font-size:12px;color:var(--t2);cursor:pointer">Mitä tehdä</summary><div style="font-size:12px;line-height:1.5;margin-top:4px">'+adv+'</div></details>'
-   +'<div class="ex-detail" style="margin-top:6px">Uni, energia, motivaatio, lihakset: 1 = huono, 5 = paras (lihakset 5 = ei kipeä). Kipu: 0 = ei kipua. '+(n.length<7?'Perustaso tarkentuu 7+ päivän jälkeen ('+n.length+'/7). ':'')+(wbHasKey()?'Synkronoituu salattuna.':'Tiedot vain tällä laitteella.')+'</div>'+(wbFilled?'<button type="button" class="wbb" style="flex:none;padding:0 14px;min-height:44px;margin-top:6px" onclick="window.wbExpand=false;renderWeekView()">Pienennä</button>':'')+'</div>';
+   +'<div class="ex-detail" style="margin-top:2px">1 = huono, 5 = paras (lihakset 5 = ei kipeä). Kipu: 0 = ei kipua. '+(n.length<7?'Perustaso tarkentuu 7+ päivän jälkeen ('+n.length+'/7). ':'')+(wbHasKey()?'Synkronoituu salattuna.':'Tiedot vain tällä laitteella.')+'</div>'+(wbFilled?'<button type="button" class="wbb" style="flex:none;padding:0 14px;min-height:44px;margin-top:6px" onclick="window.wbExpand=false;renderWeekView()">Pienennä</button>':'')+'</div>';
 }
 function renderWeekView() {
   const cont = document.getElementById('train-content');
@@ -3191,7 +3236,7 @@ function renderWeekView() {
     h += `<div class="card card-p" id="season-banner" style="margin-bottom:12px;border-left:3px solid var(--g)"><details><summary style="font-size:13px;font-weight:600;cursor:pointer">🏆 ${PROGRAM.season.name}</summary><div style="font-size:12px;color:var(--t2);margin-top:4px;line-height:1.5">Käytössä on ylläpitopohja. Kausiohjelma (tavoitteet, kisakalenteri ja kuormitus) suunnitellaan erikseen: lisää kisat kalenteriin (tyyppi kisa), niin kisaviikon ohjelma mukautuu.${nComps?' Kalenterissa tulevia kisoja: <b>'+nComps+'</b>.':' Kalenterissa ei ole vielä tulevia kisoja.'}</div></details></div>`;
   }
 
-  if(weekViewOffset===0) h += wbCardHtml();
+  if(weekViewOffset===0) h += wbCardHtml()+goalCardHtml(dateStr(new Date()));
   // Week summary bar
   const compCount = plan.filter(d => d.intensity === 'comp').length;
   const trainCount = plan.filter(d => d.intensity !== 'rest' && d.intensity !== 'comp').length;
@@ -3795,7 +3840,7 @@ function thDrillCap(prog){
 }
 function thDrillsToday(date,prog){
   const x=THROW_EXPERIMENTS.find(function(e){return e.id===THROW_FOCUS;});
-  if(!x||date<x.from)return [];
+  if(!x||date<x.from||kevOf(date))return [];   // kevennetty päivä: ei omaa harjoitetta
   const cap=thDrillCap(prog).cap;
   return [Object.assign({},x,{n:Math.min(x.n||0,cap)})];
 }
@@ -3844,7 +3889,7 @@ function renderThrow(){
     const pool=THROW_SESSIONS[thWk]||THROW_SESSIONS[1];
     sessions=pool; rawPool=pool;
     if(prog.pick&&!throwShowAll){const f=pool.filter(s=>prog.pick.indexOf(s.id.replace(/w\d+$/,''))>=0);if(f.length){sessions=f;thFiltered=true;}}
-    sessions=sessions.map(function(s){return thAdapt(s,prog);});
+    sessions=sessions.map(function(s){return thKevenna(thAdapt(s,prog),pageDate());}); if(kevOf(pageDate()))thTitle+=' · kevennetty tänään';
   }
   const rawSets={}; (rawPool||sessions).forEach(function(sx){rawSets[sx.id]={};sx.exercises.forEach(function(ex0){rawSets[sx.id][ex0.id]=ex0.totalSets;});});
   const tdx=pageDate();
@@ -3972,6 +4017,11 @@ function strCfgP4(ex,wk){return{sets:2,reps:ex.reps,rpe:'RIR 4 · kevyt, viimeis
 function strCfgC(ex,wk){return{sets:ex.sets[0],reps:ex.reps,rpe:null,lo:ex.lo,hi:ex.hi};}
 // Mikä voimaohjelma ja viikko kuuluu päivälle (kortista avattaessa) tai tälle päivälle
 function strProgramCtx(){
+  const c=strProgramCtx0(), ds=trainCtxDate||dateStr(new Date()); if(!kevOf(ds)||strManualWk!=null)return c;
+  const f=c.cfg, m={}; c.data.forEach(function(se){const l=se.exercises.map(function(e){return f(e).sets||0;}), j=kevJako(l,kevOf(ds)); se.exercises.forEach(function(e,i){m[e.id]=j[i];});});
+  return Object.assign({},c,{cfg:function(ex){const x=f(ex);return Object.assign({},x,{sets:m[ex.id]!==undefined?m[ex.id]:x.sets});},title:c.title+' · kevennetty tänään'});
+}
+function strProgramCtx0(){
   if(trainCtxSession==='voima_loma_a'||trainCtxSession==='voima_loma_b'){
     const b=trainCtxSession==='voima_loma_b'; const ds0=trainCtxDate||dateStr(new Date());
     const auto=Math.max(1,Math.min(3,Math.floor(daysBetweenDs(PROGRAM.lomaStrWk1,weekStartOf(ds0))/7)+1)); const wk=strManualWk!=null?Math.max(1,Math.min(3,strManualWk)):auto;
@@ -5378,7 +5428,8 @@ function sdTrendHtml(){
 // ===== PERUSKUNTO (matala-tehoinen aerobinen pohja) =====
 function pkStart(){return PROGRAM.pkStart;}
 const PK_RUN_FROM='2026-12-17';   // juoksu mukaan peruskuntoon: to 30 min, su 35 -> 45 min (+5 min/vk)
-function pkTargetMin(ds){
+function pkTargetMin(ds){const m=pkTargetMin0(ds),v=kevOf(ds);return v?Math.max(15,Math.round(m*KEV_F[v]/5)*5):m;}
+function pkTargetMin0(ds){
   if(ds>=PK_RUN_FROM){
     const d=new Date(ds+'T12:00:00'), dow=d.getDay(); let m=30;
     if(dow===0){
@@ -5387,6 +5438,7 @@ function pkTargetMin(ds){
       m=vac?35:Math.min(45,35+5*wk);
     }
     if(typeof lightWindowOf==='function'&&lightWindowOf(ds))m=Math.max(15,Math.round(m*0.6/5)*5);
+    else if(p3Deload(ds))m=Math.round(m*0.75/5)*5;   // kevennysviikko: noin -25 %
     return m;
   }
   const days=Math.round((new Date(ds+'T00:00:00')-new Date(pkStart()+'T00:00:00'))/86400000);
