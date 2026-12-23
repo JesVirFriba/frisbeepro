@@ -64,4 +64,9 @@ tryit('vioittunut data',()=>{
 tryit('kuollut koodi poistettu',()=>{
   ['const CHECKLIST=[','const lastMxFromComps','const lastMxFromRatings','const rPct=','const daysToSM','const countdownColor','const countdownBg','const todayDone='].forEach(s=>ok('poistettu: '+s, html.indexOf(s)<0));
 });
+tryit('tapahtumien nimet viikkonäkymässä, etusivulla ja päivän sivuilla',()=>{
+  const c=bootX({}); const n=c.w.eval(`(function(){const z='<img src=x data-xss="1">',b=dateStr(new Date()); const T=['kisa','harjoitus','loma','viikkokisa','palautus','kevennys']; let bad=0; const see=()=>{bad+=document.querySelectorAll('img[data-xss]').length;};
+    T.forEach(function(t,i){[0,1].forEach(function(k){const ds=wbShift(b,k); set('events',[{id:1,type:t,date:ds,dateTo:wbShift(ds,1),name:z,note:z,icon:z,mode:i%2?'yllapito':undefined}]); ['profile','cal','comp'].forEach(function(g){showPg(g);see();}); showPg('train'); trainTab('week',null); see(); ['viikkokisa','comp_day','rest_day'].forEach(function(r){try{openSession(r,ds,'');see();}catch(e){}});});}); return bad;})()`);
+  ok('käyttäjän teksti ei muutu HTML:ksi', n===0, String(n));
+});
 console.log(R.join('\n')); process.exit(0);

@@ -15,7 +15,7 @@ setTimeout(()=>{ console.log(w.eval(`(function(){
  });
  tryit('oikea data',()=>{
   const d=getWeekDates(0).map(x=>dateStr(x)); d.forEach((x,i)=>{if(i<6)set('wb_'+x,{sleep:4,energy:4,mot:4,musc:4,pain:i===2?2:1});}); const sc={}; sc[d[1]]={heitto_nop:true}; set('sub_checks',sc); const dm={}; dm[d[0]]={done:true}; set('done_map',dm);
-  const r=weekReview(0); ok('treenit lasketaan', r.done===2&&r.total>=5, r.done+'/'+r.total); ok('vointi ja kipu', r.wbAvg===16&&r.pain===2, r.wbAvg+' '+r.pain);
+  const r=weekReview(0); const pl=buildWeekPlan(getWeekDates(0)), n0=pl[0].sessions.filter(x=>x!=='lepo').length, tot=pl.reduce((q,x)=>q+x.sessions.filter(y=>y!=='lepo').length,0); ok('harjoitukset lasketaan yksitellen', r.done===n0+1&&r.total===tot, r.done+'/'+r.total); ok('vointi ja kipu', r.wbAvg===16&&r.pain===2, r.wbAvg+' '+r.pain);
   showPg('train'); trainTab('week',null); ok('näkyy sunnuntaina kerran', document.querySelectorAll('#week-review').length===1); ok('oikea viikko', /15\\.2\\.–21\\.2\\./.test(document.getElementById('week-review').textContent));
  });
  return R.join('\\n'); })()`)); if(errors&&errors.length)console.log('VIRHE sivuvirheet',errors.slice(0,3)); process.exit(0); },1500);
