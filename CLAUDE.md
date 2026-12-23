@@ -36,7 +36,9 @@ Tämä tiedosto kertoo sovelluksen säännöt. Henkilökohtaisia tietoja tähän
 - Varmuuskopion tuonnissa valitaan Yhdistä (vain puuttuvat) tai Palauta kokonaan (edellinen data jää avaimeen `fp_pre_restore_v1`). Vioittunut päädata siirtyy avaimeen `fp_corrupt_*` ja sovellus käynnistyy tyhjällä.
 - Testit: `tests/turvallisuus.test.js`.
 
-## Video-vertailu (lisätty 22.12.2026)
-- Kehitys > Video (`renderVideoDev`, `vid*`-funktiot): kaksi paikallista videota vierekkäin, ruutu ruudulta, vaihemerkinnät ja ajoituslaskuri. Videot ovat vain blob-osoitteena muistissa (CSP `media-src 'self' blob:`), niitä ei tallenneta eikä lähetetä. Tallennetaan vain ajat ms (`video_cmp`, max 50).
-- Todellinen aika/ruutu = 1000 / (tiedoston fps × hidastus). iPhone 240 fps -klippi on usein 30 fps tiedosto, hidastus 8×.
-- Testit: `tests/video.test.js`.
+## Video-vertailu poistettu 23.12.2026
+- Video- ja 3D-analyysit tehdään sovelluksen ulkopuolella. Sovellukseen tuodaan vain tulos (`BLOCK_GOAL` ja `THROW_FOCUS`). Vanhat ajat säilyvät avaimessa `video_cmp`.
+- Testi: `tests/video.test.js` varmistaa, ettei välilehti palaa.
+
+## Tänään-kortti, jakson tavoite ja viikkokatsaus (23.12.2026)
+- `wbCardHtml` (päivän ohje ja kevennys `kevenna_<pvm>`), `goalCardHtml`, `weekReviewHtml` (vain su ja ma). Testit: `tests/tanaan-kortti.test.js`, `tests/viikkokatsaus.test.js`.

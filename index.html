@@ -51,7 +51,7 @@
 <html lang="fi">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://api.github.com https://gist.githubusercontent.com https://discgolfmetrix.com; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'none'; connect-src 'self' https://api.github.com https://gist.githubusercontent.com https://discgolfmetrix.com; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -187,7 +187,6 @@ textarea{resize:none;min-height:65px}
 /* GOAL CARDS */
 .goal-card{background:var(--card);border-radius:var(--r);margin-bottom:8px;padding:12px 14px;box-shadow:0 0 0 1px var(--border)}
 /* CHART */
-.vb{min-height:40px;padding-top:9px;padding-bottom:9px}
 details>summary{min-height:40px;padding-top:10px;padding-bottom:10px;box-sizing:border-box;cursor:pointer}
 .chart-wrap{background:var(--card);border-radius:var(--r);padding:13px 14px;margin-bottom:8px;box-shadow:0 0 0 1px var(--border);overflow-x:auto}
 .bar-chart{display:flex;align-items:flex-end;gap:3px;height:110px;margin-bottom:6px}
@@ -353,7 +352,6 @@ details>summary{min-height:40px;padding-top:10px;padding-bottom:10px;box-sizing:
     <button class="tb" onclick="devTab('putti',this)">Putti</button>
     <button class="tb" onclick="devTab('metrix',this)">Metrix</button>
     <button class="tb" onclick="devTab('goals',this)">Tavoitteet</button>
-    <button class="tb" onclick="devTab('video',this)">🎬 Video</button>
     <button class="tb" onclick="devTab('chat',this)">💬 Chat-historia</button>
   </div>
   <div id="dev-content"></div>
@@ -3162,7 +3160,7 @@ function thKevenna(sess,ds){
 }
 // Jakson tavoite: yksi asia kerrallaan. Vaihdetaan, kun mittaus on tehty ja seuraavasta on päätetty.
 const BLOCK_GOAL={title:'Kämmenen painonsiirto',id:'f1',to:'2027-01-31',test:'25.–31.1.',
-  why:'Jalat eivät vielä auta kämmentä: vauhdilla nopeus on 96,7 km/h ja paikaltaan 99,3 km/h (4.12.).',
+  why:'Lantio siirtyy jo eteen, mutta rintakehä jää taakse. Siksi vauhti ei vielä auta: vauhdilla 96,7 km/h, paikaltaan 99,3 km/h (4.12.). Rystyssä teet tämän jo oikein.',
   how:'5 kämmentä paikaltaan ja 5 vauhdilla, Smart Disc päällä.',
   ok:'Tavoite täyttyy, jos vauhdilla heitetyt ovat nopeampia.'};
 function goalCardHtml(ds){
@@ -3206,6 +3204,42 @@ function wbCardHtml(){
    +'<button type="button" class="wbb'+(w.sick?' on':'')+'" style="flex:none;padding:7px 12px;margin-bottom:8px" onclick="wbSet(\'sick\','+(w.sick?'false':'true')+')">Sairauden oireita</button>'
    +'<div class="ex-detail" style="margin-top:2px">1 = huono, 5 = paras (lihakset 5 = ei kipeä). Kipu: 0 = ei kipua. '+(n.length<7?'Perustaso tarkentuu 7+ päivän jälkeen ('+n.length+'/7). ':'')+(wbHasKey()?'Synkronoituu salattuna.':'Tiedot vain tällä laitteella.')+'</div>'+(wbFilled?'<button type="button" class="wbb" style="flex:none;padding:0 14px;min-height:44px;margin-top:6px" onclick="window.wbExpand=false;renderWeekView()">Pienennä</button>':'')+'</div>';
 }
+// Viikkokatsaus: näkyy sunnuntaina (kuluva viikko) ja maanantaina (edellinen viikko). Kolme riviä ja yksi ehdotus.
+function weekReview(off){
+  const dates=getWeekDates(off).map(function(d){return dateStr(d);}), plan=buildWeekPlan(getWeekDates(off));
+  const r={dates:dates,done:0,total:0,tek:0,nop:0,wb:[],pain:-1,painDays:0,sick:false};
+  plan.forEach(function(d){
+    const tr=d.intensity!=='rest'&&d.intensity!=='comp'; const sc=getSubChecks(d.date), did=!!getDone(d.date)||Object.keys(sc).some(function(k){return sc[k];});
+    if(tr){r.total++;if(did)r.done++;}
+    const v=getThrowVolume(d.date)||0; if(d.sessions.indexOf('heitto_nop')>=0)r.nop+=v;else r.tek+=v;
+    const w=wbGet(d.date),q=wbScore(w),p=wbPain(d.date); if(q!=null)r.wb.push(q); if(p>r.pain)r.pain=p; if(p>3)r.painDays++; if(w.sick)r.sick=true;
+  });
+  r.wbAvg=r.wb.length?r.wb.reduce(function(a,b){return a+b;},0)/r.wb.length:null;
+  return r;
+}
+function weekAdvice(a,b,nextMon){   // a = katsottava viikko, b = sitä edeltävä. Ensimmäinen osuva sääntö ratkaisee.
+  const easy=!!(lightWindowOf(a.dates[0])||returnWindowOf(a.dates[0])||lightWindowOf(b.dates[0])||returnWindowOf(b.dates[0])||p3Deload(b.dates[0]));
+  const up=function(x,y){return !easy&&y>=30&&x>y*1.2;};
+  if(a.sick)return 'Lepää, kunnes oireet ovat poissa. Palaa sitten rauhallisesti.';
+  if(a.pain>=5||a.painDays>=2)return 'Kevennä heittoja ja seuraa kipua. Jos se ei hellitä, käytä se ammattilaisella.';
+  if(a.wb.length>=3&&b.wb.length>=3&&a.wbAvg<b.wbAvg-2)return 'Vointi laski. Pidä ohjelma ennallaan äläkä lisää mitään ylimääräistä.';
+  if(up(a.nop,b.nop)||up(a.tek,b.tek))return 'Heitot lisääntyivät yli 20 %. Älä lisää niitä ensi viikolla.';
+  if(a.total&&a.done<a.total/2)return 'Jatka ohjelmasta. Väliin jääneitä treenejä ei tarvitse ottaa kiinni.';
+  if(a.wb.length<3)return 'Jatka ohjelman mukaan ja kirjaa vointi useammin, niin katsaus tarkentuu.';
+  if(p3Deload(nextMon))return 'Ensi viikko on kevennysviikko. Pidä se kevyenä, vaikka olo olisi hyvä.';
+  return 'Kaikki kunnossa. Jatka ohjelman mukaan.';
+}
+function weekReviewHtml(){
+  const dow=new Date().getDay(); if(dow!==0&&dow!==1)return '';
+  const off=dow===0?0:-1, a=weekReview(off), b=weekReview(off-1), f=function(x){return x.slice(8).replace(/^0/,'')+'.'+x.slice(5,7).replace(/^0/,'')+'.';};
+  const n1=function(x){return String(Math.round(x*10)/10).replace('.',',');};
+  const row=function(l,v){return '<div style="display:flex;gap:8px;font-size:13px;line-height:1.7"><span style="width:64px;flex:none;color:var(--t2)">'+l+'</span><span style="min-width:0">'+v+'</span></div>';};
+  const t=a.tek+a.nop, tb=b.tek+b.nop; let adv=weekAdvice(a,b,wbShift(a.dates[0],7)); if(dow===1)adv=adv.replace('Ensi viikko','Tämä viikko').replace('ensi viikolla','tällä viikolla');
+  return '<div class="card card-p" id="week-review" style="margin-bottom:12px;border-left:3px solid #378ADD"><div style="font-size:11px;color:var(--t2)">Viikkokatsaus '+f(a.dates[0])+'–'+f(a.dates[6])+'</div><div style="font-size:15px;font-weight:700;margin:1px 0 6px;line-height:1.35">'+adv+'</div>'
+   +row('Treenit',a.done+'/'+a.total+' tehty')
+   +row('Heitot',t+(a.nop?' (nopeuspäivinä '+a.nop+')':'')+' · edellinen viikko '+tb)
+   +row('Vointi',a.wbAvg==null?'ei kirjauksia':n1(a.wbAvg)+'/20'+(b.wbAvg!=null?' · edellinen viikko '+n1(b.wbAvg):'')+(a.pain>=0?' · kipu enintään '+a.pain:''))+'</div>';
+}
 function renderWeekView() {
   const cont = document.getElementById('train-content');
   const weekDates = getWeekDates(weekViewOffset);
@@ -3236,7 +3270,7 @@ function renderWeekView() {
     h += `<div class="card card-p" id="season-banner" style="margin-bottom:12px;border-left:3px solid var(--g)"><details><summary style="font-size:13px;font-weight:600;cursor:pointer">🏆 ${PROGRAM.season.name}</summary><div style="font-size:12px;color:var(--t2);margin-top:4px;line-height:1.5">Käytössä on ylläpitopohja. Kausiohjelma (tavoitteet, kisakalenteri ja kuormitus) suunnitellaan erikseen: lisää kisat kalenteriin (tyyppi kisa), niin kisaviikon ohjelma mukautuu.${nComps?' Kalenterissa tulevia kisoja: <b>'+nComps+'</b>.':' Kalenterissa ei ole vielä tulevia kisoja.'}</div></details></div>`;
   }
 
-  if(weekViewOffset===0) h += wbCardHtml()+goalCardHtml(dateStr(new Date()));
+  if(weekViewOffset===0) h += wbCardHtml()+weekReviewHtml()+goalCardHtml(dateStr(new Date()));
   // Week summary bar
   const compCount = plan.filter(d => d.intensity === 'comp').length;
   const trainCount = plan.filter(d => d.intensity !== 'rest' && d.intensity !== 'comp').length;
@@ -3593,9 +3627,9 @@ const THROW_EXPERIMENTS=[
    meas:'Smart Disc päällä, nimeä erä kokeelle BH3. Kuvaa yksi heitto per lohko sivusta 240 fps.',
    rec:'Kirjaa: keskinopeus ja wobble lohkoittain.'},
   {id:'f1',from:'2026-12-08',name:'Painonsiirto ensin (FH)',side:'fh',repeat:true,n:16,
-   what:'Paino etujalalle ennen kättä.',
+   what:'Rintakehä tulee etujalan päälle ennen irrotusta.',
    how:['10 toistoa ilman kiekkoa leveästä asennosta.','2 × {n} heittoa verkkoon 5–8 metristä, rennosti (RPE 3–4).'],
-   cue:'Työnnä lattiaa takajalalla kohti kohdetta.',ask:'Menikö paino etujalalle ensin?',
+   cue:'Vie rintakehä etujalan päälle.',ask:'Päätyikö rintakehä etujalan päälle?',
    log:[],meas:'',rec:''},
   {id:'f3',from:'2026-12-16',name:'Askelportaikko (FH)',side:'fh',repeat:true,n:15,
    what:'Vauhdilla heitto on hitaampi kuin paikaltaan (4.12.: 96,7 vs 99,3 km/h).',
@@ -6427,7 +6461,6 @@ function renderDev(){
   else if(devTabCur==='putti')renderPuttiDev();
   else if(devTabCur==='metrix')renderMetrixDev();
   else if(devTabCur==='goals')renderGoalsDev();
-  else if(devTabCur==='video')renderVideoDev();
   else if(devTabCur==='chat')renderChatDev();
 }
 function renderRatingDev(){
@@ -6841,166 +6874,6 @@ function saveGoal(){
 function delGoal(id){markDeleted('goals',id);set('goals',(get('goals')||[]).filter(g=>g.id!==id));renderDev()}
 function updateGoal(id){const val=prompt('Anna nykyinen arvo:');if(val===null)return;set('goals',(get('goals')||[]).map(g=>g.id===id?{...g,cur:val}:g));renderDev()}
 
-// ----- Video-vertailu (Kehitys > Video): kaksi videota vierekkäin, ruutu ruudulta, vaihemerkinnät, ajoituslaskuri -----
-// Videot pysyvät laitteella (blob-osoite muistissa, ei tallenneta eikä lähetetä). Tallennetaan vain merkintöjen ajat millisekunteina.
-const VID_PH=[{k:'start',l:'Liike alkaa'},{k:'back',l:'Takaveto huipussa'},{k:'foot',l:'Etujalan kontakti'},{k:'rel',l:'Irrotus'}];
-const VID_SEG=[{a:'start',b:'rel',l:'Koko heitto (alku → irrotus)'},{a:'foot',b:'rel',l:'Etujalan kontakti → irrotus'},{a:'back',b:'rel',l:'Takaveto huipussa → irrotus'},{a:'foot',b:'back',l:'Etujalan kontakti → takaveto (miinus = takaveto ensin)'}];
-let vidS={A:{url:null,fps:30,slow:8,marks:{},lbl:'Oma heitto'},B:{url:null,fps:30,slow:1,marks:{},lbl:'Vertailu'}};
-function vidEl(k){return document.getElementById('vid-v-'+k);}
-function vidFrame(k){const e=vidEl(k);return e?Math.floor(e.currentTime*vidS[k].fps+1e-4):0;}
-function vidMsPerFrame(k){return 1000/(vidS[k].fps*vidS[k].slow);}
-function vidSegMs(k,s){const m=vidS[k].marks;if(m[s.a]==null||m[s.b]==null)return null;return Math.round((m[s.b]-m[s.a])*vidMsPerFrame(k)*10)/10;}
-// Suhteellinen osuus: segmentin ruudut / kokonaisuus (alku→irrotus, muuten takaveto→irrotus). Ei riipu hidastuksesta, siksi vertailukelpoinen myös tuntemattomalla hidastuksella (esim. YouTube-hidastus).
-function vidRefSeg(k){const m=vidS[k].marks; if(m.rel==null)return null; if(m.start!=null&&m.start<m.rel)return {a:'start',b:'rel',l:'alku → irrotus'}; const c=[['foot','etujalan kontakti'],['back','takaveto']].filter(function(x){return m[x[0]]!=null&&m[x[0]]<m.rel;}).sort(function(a,b){return m[a[0]]-m[b[0]];}); return c.length?{a:c[0][0],b:'rel',l:c[0][1]+' → irrotus'}:null;}
-function vidSegPct(k,s,ref){const m=vidS[k].marks; ref=ref||vidRefSeg(k); if(!ref||m[s.a]==null||m[s.b]==null)return null; const t0=m[ref.a],t1=m[ref.b],tot=t1-t0; if(!(tot>0))return null; if(m[s.a]<t0||m[s.a]>t1||m[s.b]<t0||m[s.b]>t1)return null; return Math.round((m[s.b]-m[s.a])/tot*1000)/10;}
-function renderVideoDev(){
-  const pane=function(k,title){
-    const s=vidS[k];
-    return `<div class="card card-p" style="margin-bottom:10px">
-      <div style="font-size:13px;font-weight:700;margin-bottom:6px">${title}</div>
-      <input type="text" id="vid-lbl-${k}" value="${esc(s.lbl)}" maxlength="40" oninput="vidS['${k}'].lbl=this.value" style="width:100%;margin-bottom:6px" aria-label="Nimi ${title}">
-      <input type="file" accept="video/*" onchange="vidLoad('${k}',this)" style="font-size:12px;margin-bottom:6px;max-width:100%">
-      <video id="vid-v-${k}" playsinline muted preload="auto" style="width:100%;max-height:42vh;background:#000;border-radius:8px;display:${s.url?'block':'none'}"></video>
-      <div id="vid-empty-${k}" style="font-size:12px;color:var(--t3);display:${s.url?'none':'block'}">Valitse video laitteelta. Se pysyy vain tällä laitteella.</div>
-      <div id="vid-ctl-${k}" style="display:${s.url?'block':'none'}">
-        <input type="range" id="vid-r-${k}" min="0" max="1000" value="0" style="width:100%" oninput="vidScrub('${k}',this.value)" aria-label="Kelaus ${title}">
-        <div id="vid-info-${k}" style="font-size:12px;color:var(--t2);margin-bottom:6px"></div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">
-          <button class="btn btn-out btn-sm vb" onclick="vidStep('${k}',-10)">−10</button>
-          <button class="btn btn-out btn-sm vb" onclick="vidStep('${k}',-1)">◀ 1</button>
-          <button class="btn btn-out btn-sm vb" onclick="vidStep('${k}',1)">1 ▶</button>
-          <button class="btn btn-out btn-sm vb" onclick="vidStep('${k}',10)">+10</button>
-        </div>
-        <div style="display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--t2);margin-bottom:8px;align-items:center">
-          <label>Tiedoston fps <input type="number" min="1" max="1000" value="${s.fps}" style="width:60px" onchange="vidSetFps('${k}',this.value)"></label>
-          <label>Hidastus (×) <input type="number" min="1" max="200" step="any" value="${s.slow}" style="width:64px" onchange="vidSetSlow('${k}',this.value)" aria-label="Hidastuskerroin"></label>
-          <span style="font-size:11px;color:var(--t3)">iPhone 240 fps → 8; YouTube-hidastus tuntematon: jätä 1 ja käytä osuuksia</span>
-        </div>
-        <div id="vid-marks-${k}"></div>
-      </div></div>`;
-  };
-  let h=`<div style="font-size:12px;color:var(--t3);margin-bottom:10px">Vertaile omaa heittoa ja toista videota ruutu ruudulta. Merkitse samat vaiheet molemmista, niin sovellus laskee ajat millisekunteina. Videot eivät tallennu mihinkään eivätkä lähde laitteelta, vain ajat tallennetaan.</div>
-  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px">${pane('A','A: oma heitto')}${pane('B','B: vertailu (esim. pro)')}</div>
-  <div class="card card-p" style="margin-bottom:10px">
-    <div style="font-size:13px;font-weight:700;margin-bottom:6px">Yhteiskäyttö</div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
-      <button class="btn btn-out btn-sm vb" onclick="vidBoth(-10)">−10</button><button class="btn btn-out btn-sm vb" onclick="vidBoth(-1)">◀ 1</button><button class="btn btn-out btn-sm vb" onclick="vidBoth(1)">1 ▶</button><button class="btn btn-out btn-sm vb" onclick="vidBoth(10)">+10</button>
-      <button class="btn btn-out btn-sm vb" id="vid-play" onclick="vidPlay()">▶ Toista</button>
-      <select id="vid-rate" aria-label="Toistonopeus" onchange="vidRate()"><option value="0.1">0,1×</option><option value="0.25" selected>0,25×</option><option value="0.5">0,5×</option><option value="1">1×</option></select>
-    </div>
-    <div style="font-size:11px;color:var(--t3);margin-bottom:6px">Yhteinen askel liikuttaa A:ta ruudun verran ja B:tä saman todellisen ajan verran. Hyppää samaan vaiheeseen:</div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap">${VID_PH.map(function(p){return `<button class="btn btn-out btn-sm vb" onclick="vidJump('${p.k}')">${p.l}</button>`;}).join('')}</div>
-  </div>
-  <div class="card card-p" style="margin-bottom:10px"><div style="font-size:13px;font-weight:700;margin-bottom:6px">Ajoitukset</div><div id="vid-tbl"></div></div>
-  <div class="card card-p"><div style="font-size:13px;font-weight:700;margin-bottom:6px">Tallennetut vertailut</div><div id="vid-saved"></div></div>
-  <div class="page-spacer"></div>`;
-  document.getElementById('dev-content').innerHTML=h;
-  ['A','B'].forEach(function(k){
-    const e=vidEl(k); if(!vidS[k].url)return;
-    const t=vidS[k].t||0;
-    e.addEventListener('loadedmetadata',function(){e.currentTime=t;vidInfo(k);});
-    ['seeked','timeupdate'].forEach(function(ev){e.addEventListener(ev,function(){vidInfo(k);});});
-    e.src=vidS[k].url;
-  });
-  vidRefresh();
-}
-function vidLoad(k,inp){
-  const f=inp.files&&inp.files[0]; if(!f)return;
-  if(!/^video\//.test(f.type||'')&&!/\.(mov|mp4|m4v|webm)$/i.test(f.name)){alert('Valitse videotiedosto.');inp.value='';return;}
-  const s=vidS[k]; if(s.url)URL.revokeObjectURL(s.url);
-  s.url=URL.createObjectURL(f); s.marks={}; s.t=0;
-  renderVideoDev();
-  const e=vidEl(k);
-  const done=function(){vidDetectFps(k);};
-  e.addEventListener('loadeddata',done,{once:true});
-}
-function vidDetectFps(k){
-  const e=vidEl(k); if(!e||typeof e.requestVideoFrameCallback!=='function')return;
-  const ts=[]; let stop=false;
-  const cb=function(now,meta){ if(stop)return; ts.push(meta.mediaTime); if(ts.length<8){e.requestVideoFrameCallback(cb);} else {fin();} };
-  const fin=function(){
-    stop=true; e.pause();
-    const d=[]; for(let i=1;i<ts.length;i++){const x=ts[i]-ts[i-1]; if(x>0)d.push(x);}
-    if(d.length>=3){d.sort(function(a,b){return a-b;}); const m=d[Math.floor(d.length/2)]; const fps=Math.round(1/m); if(fps>=5&&fps<=1000){vidS[k].fps=fps; if(fps>=100)vidS[k].slow=1;}}
-    e.currentTime=0; renderVideoDev();
-  };
-  e.muted=true; e.requestVideoFrameCallback(cb);
-  const p=e.play(); if(p&&p.catch)p.catch(function(){stop=true;});
-  setTimeout(function(){if(!stop&&ts.length>=3)fin();},1500);
-}
-function vidInfo(k){
-  const e=vidEl(k),i=document.getElementById('vid-info-'+k); if(!e||!i)return;
-  const s=vidS[k]; s.t=e.currentTime;
-  const fr=vidFrame(k), tot=Math.round((e.duration||0)*s.fps);
-  i.textContent='Ruutu '+fr+' / '+tot+' · '+(Math.round(fr*vidMsPerFrame(k)*10)/10).toString().replace('.',',')+' ms (todellinen aika)';
-  const r=document.getElementById('vid-r-'+k); if(r&&e.duration)r.value=Math.round(e.currentTime/e.duration*1000);
-}
-function vidScrub(k,v){const e=vidEl(k); if(!e||!e.duration)return; e.pause(); e.currentTime=Math.min(e.duration-0.0001,(+v/1000)*e.duration);}
-function vidStep(k,n){const e=vidEl(k); if(!e)return; e.pause(); const s=vidS[k]; const idx=Math.floor(e.currentTime*s.fps+1e-4); e.currentTime=Math.max(0,Math.min((e.duration||0)-0.0001,(idx+n+0.5)/s.fps));}
-function vidBoth(n){
-  const a=vidEl('A'),b=vidEl('B'); if(a&&vidS.A.url)vidStep('A',n);
-  if(b&&vidS.B.url){b.pause(); const dReal=n*vidMsPerFrame('A')/1000; b.currentTime=Math.max(0,Math.min((b.duration||0)-0.0001,b.currentTime+dReal*vidS.B.slow));}
-}
-function vidPlay(){
-  const btn=document.getElementById('vid-play'); const es=['A','B'].filter(function(k){return vidS[k].url&&vidEl(k);}).map(vidEl); if(!es.length)return;
-  const playing=es.some(function(e){return !e.paused;});
-  if(playing){es.forEach(function(e){e.pause();}); if(btn)btn.textContent='▶ Toista'; return;}
-  vidRate(); es.forEach(function(e){e.muted=true; const p=e.play(); if(p&&p.catch)p.catch(function(){});}); if(btn)btn.textContent='⏸ Tauko';
-}
-function vidRate(){const r=+(document.getElementById('vid-rate')||{}).value||0.25; ['A','B'].forEach(function(k){const e=vidEl(k); if(e)e.playbackRate=r;});}
-function vidSetFps(k,v){const n=Math.round(+v); if(n>=1&&n<=1000){vidS[k].fps=n; vidS[k].marks={}; vidRefresh(); vidInfo(k);} }
-function vidSetSlow(k,v){const x=parseFloat(String(v).replace(',','.')); vidS[k].slow=(x>=1&&x<=200)?x:1; vidRefresh(); vidInfo(k);}
-function vidMark(k,ph){const e=vidEl(k); if(!e)return; vidS[k].marks[ph]=vidFrame(k); vidRefresh();}
-function vidUnmark(k,ph){delete vidS[k].marks[ph]; vidRefresh();}
-function vidJump(ph){['A','B'].forEach(function(k){const m=vidS[k].marks[ph],e=vidEl(k); if(m!=null&&e){e.pause(); e.currentTime=(m+0.5)/vidS[k].fps;}});}
-function vidRefresh(){
-  ['A','B'].forEach(function(k){
-    const c=document.getElementById('vid-marks-'+k); if(!c)return;
-    c.innerHTML=VID_PH.map(function(p){const m=vidS[k].marks[p.k];
-      return `<div style="display:flex;gap:6px;align-items:center;margin-bottom:4px"><button class="btn btn-out btn-sm vb" style="flex:1;text-align:left" onclick="vidMark('${k}','${p.k}')">Merkitse: ${p.l}</button><span style="font-size:12px;min-width:70px;color:${m!=null?'var(--gd)':'var(--t3)'}">${m!=null?'✓ ruutu '+m:'–'}</span>${m!=null?`<button class="btn btn-out btn-sm vb" onclick="vidUnmark('${k}','${p.k}')" aria-label="Poista merkintä">✕</button>`:''}</div>`;}).join('');
-  });
-  const t=document.getElementById('vid-tbl'); if(t){
-    const f=function(x){return x==null?'–':String(x).replace('.',',')+' ms';};
-    let rows='',any=false;
-    VID_SEG.forEach(function(s){const a=vidSegMs('A',s),b=vidSegMs('B',s); if(a!=null||b!=null)any=true;
-      const d=(a!=null&&b!=null)?(Math.round((a-b)*10)/10):null;
-      rows+=`<tr><td style="padding:4px 6px 4px 0">${s.l}</td><td style="padding:4px 6px"><b>${f(a)}</b></td><td style="padding:4px 6px"><b>${f(b)}</b></td><td style="padding:4px 0 4px 6px">${d==null?'–':(d>0?'+':'')+String(d).replace('.',',')+' ms'}</td></tr>`;});
-    t.innerHTML=`<table style="width:100%;font-size:12px;border-collapse:collapse"><tr style="color:var(--t3);text-align:left"><th style="font-weight:500">Vaihe</th><th style="font-weight:500">A</th><th style="font-weight:500">B</th><th style="font-weight:500">A−B</th></tr>${rows}</table>`
-      +`<div style="font-size:11px;color:var(--t3);margin-top:6px">Tarkkuus: yksi ruutu = A ${String(Math.round(vidMsPerFrame('A')*10)/10).replace('.',',')} ms, B ${String(Math.round(vidMsPerFrame('B')*10)/10).replace('.',',')} ms; osumatarkkuus käytännössä ±1–3 ruutua.</div>`
-      +vidPctHtml()
-      +(any?`<button class="btn btn-out btn-sm vb" style="margin-top:8px" onclick="vidSave()">Tallenna ajat</button>`:'<div style="font-size:12px;color:var(--t3);margin-top:6px">Merkitse vaiheita molemmista videoista, niin ajat näkyvät tässä.</div>');
-  }
-  vidSavedRender();
-}
-function vidPctHtml(){
-  const rA=vidRefSeg('A'),rB=vidRefSeg('B'); if(!rA&&!rB)return '';
-  const f=function(x){return x==null?'–':String(x).replace('.',',')+' %';};
-  let rows='';
-  VID_SEG.forEach(function(s){
-    const ia=rA&&rA.a===s.a&&rA.b===s.b,ib=rB&&rB.a===s.a&&rB.b===s.b;
-    const a=ia?null:vidSegPct('A',s,rA),b=ib?null:vidSegPct('B',s,rB); if(a==null&&b==null)return;
-    const d=(a!=null&&b!=null)?(Math.round((a-b)*10)/10):null;
-    rows+=`<tr><td style="padding:4px 6px 4px 0">${s.l}</td><td style="padding:4px 6px"><b>${f(a)}</b></td><td style="padding:4px 6px"><b>${f(b)}</b></td><td style="padding:4px 0 4px 6px">${d==null?'–':(d>0?'+':'')+String(d).replace('.',',')+' %-yks.'}</td></tr>`;});
-  if(!rows)return '';
-  return `<div style="font-size:12px;font-weight:700;margin:12px 0 4px">Suhteelliset osuudet</div><table style="width:100%;font-size:12px;border-collapse:collapse"><tr style="color:var(--t3);text-align:left"><th style="font-weight:500">Vaihe</th><th style="font-weight:500">A</th><th style="font-weight:500">B</th><th style="font-weight:500">A−B</th></tr>${rows}</table><div style="font-size:11px;color:var(--t3);margin-top:4px">Osuus koko liikkeestä (A: ${rA?rA.l:'–'}, B: ${rB?rB.l:'–'}). Ei riipu hidastuksesta, joten sopii myös YouTube-hidastusten vertailuun. Vertailu on tarkin, kun molemmista on merkitty samat vaiheet.</div>`;
-}
-function vidSave(){
-  const rec={id:Date.now(),date:new Date().toISOString().slice(0,10),a:{lbl:vidS.A.lbl,seg:{}},b:{lbl:vidS.B.lbl,seg:{}}};
-  let n=0; VID_SEG.forEach(function(s){const a=vidSegMs('A',s),b=vidSegMs('B',s); if(a!=null){rec.a.seg[s.a+'_'+s.b]=a;n++;} if(b!=null){rec.b.seg[s.a+'_'+s.b]=b;n++;}});
-  if(!n)return;
-  rec.a.pct={};rec.b.pct={}; const rA=vidRefSeg('A'),rB=vidRefSeg('B'); VID_SEG.forEach(function(s){const k=s.a+'_'+s.b; const pa=vidSegPct('A',s,rA),pb=vidSegPct('B',s,rB); if(pa!=null&&!(rA&&rA.a===s.a&&rA.b===s.b))rec.a.pct[k]=pa; if(pb!=null&&!(rB&&rB.a===s.a&&rB.b===s.b))rec.b.pct[k]=pb;});
-  const l=get('video_cmp')||[]; l.unshift(fpClean(rec)); set('video_cmp',l.slice(0,50)); vidSavedRender();
-}
-function vidDel(id){set('video_cmp',(get('video_cmp')||[]).filter(function(r){return r.id!==id;})); vidSavedRender();}
-function vidSavedRender(){
-  const c=document.getElementById('vid-saved'); if(!c)return;
-  const l=get('video_cmp')||[];
-  if(!l.length){c.innerHTML='<div style="font-size:12px;color:var(--t3)">Ei tallennettuja vertailuja.</div>';return;}
-  const f=function(x){return x==null?'–':String(x).replace('.',',')+' ms';};
-  c.innerHTML=l.map(function(r){
-    const lines=VID_SEG.map(function(s){const key=s.a+'_'+s.b,a=r.a&&r.a.seg?r.a.seg[key]:null,b=r.b&&r.b.seg?r.b.seg[key]:null; if(a==null&&b==null)return''; const pa=r.a&&r.a.pct?r.a.pct[key]:null,pb=r.b&&r.b.pct?r.b.pct[key]:null; const pt=(pa!=null||pb!=null)?' · osuus '+(pa==null?'–':String(pa).replace('.',','))+' / '+(pb==null?'–':String(pb).replace('.',','))+' %':''; return `<div style="font-size:12px;color:var(--t2)">${s.l}: <b>${f(a)}</b> / <b>${f(b)}</b>${pt}</div>`;}).join('');
-    return `<div style="border-top:1px solid var(--border);padding:8px 0"><div style="display:flex;justify-content:space-between;gap:8px"><div style="font-size:12px;font-weight:600">${fiDate(r.date)} · ${esc(r.a&&r.a.lbl)} / ${esc(r.b&&r.b.lbl)}</div><button class="btn btn-out btn-sm vb" onclick="vidDel(${+r.id})" aria-label="Poista vertailu">✕</button></div>${lines}</div>`;}).join('');
-}
 function renderChatDev(){
   const history=(get('chat_history')||[]).sort((a,b)=>b.id-a.id);
   const tagLabels={tekniikka:'🥏 Tekniikka',viikko:'📋 Viikko-ohjelma',kisa:'🏆 Kisa-analyysi',tavoite:'⭐ Tavoite',nopeus:'⚡ Nopeus',muu:'💬 Yleinen'};
