@@ -3919,6 +3919,24 @@ function thDrillHtml(x,no,tdx){
   h+='<div style="font-size:13px;margin-bottom:6px">'+x.ask+'</div><div style="display:flex;gap:8px">'+btn('k','Kyllä')+btn('e','Ei vielä')+'</div></div></div>';
   return h;
 }
+// Kuitattujen sarjojen heitot kuuluvat sille päivälle, jona ne kuitattiin (thcr_<viikko>_<sessio> = {pvm: heitot}).
+// Näin sivun avaaminen toisena päivänä ei kopioi heittoja uudelle päivälle. Palauttaa tämän päivän osuuden.
+function thCredit(ns,sid,tot,d){
+  const key='thcr_'+ns+'_'+sid, c=Object.assign({},get(key)||{}), first=!Object.keys(c).length;
+  if(first&&!tot)return 0;
+  if(first){   // vanhat kuittaukset ilman päivää: jos saman viikon toisella päivällä on jo heittoja, ne ovat sen päivän
+    const o=getWeekDates(weekOffsetOf(new Date(d+'T12:00:00'))).map(function(x){return dateStr(x);}).filter(function(x){return x!==d&&getThrowVolume(x)>=tot;});
+    if(o.length&&!getThrowVolume(d))c[o[o.length-1]]=tot;
+  }
+  let other=0; Object.keys(c).forEach(function(k){if(k!==d)other+=c[k];});
+  if(other>tot){   // sarjoja peruttu: vähennetään viimeisimmästä päivästä
+    let over=other-tot; Object.keys(c).filter(function(k){return k!==d;}).sort().reverse().forEach(function(k){const x=Math.min(over,c[k]);if(!x)return;c[k]-=x;over-=x;if(!get('thvol_man_'+k))setThrowVolume(k,Math.max(0,getThrowVolume(k)-x));});
+    other=tot;
+  }
+  const mine=tot-other; if(mine>0||c[d]!==undefined)c[d]=mine;
+  if(JSON.stringify(c)!==JSON.stringify(get(key)||{}))set(key,c);
+  return mine;
+}
 function renderThrow(){
   const cont=document.getElementById('train-content');
   const isNopeus=trainTabCur==='throw_nop';
@@ -3943,10 +3961,13 @@ function renderThrow(){
   const rawSets={}; (rawPool||sessions).forEach(function(sx){rawSets[sx.id]={};sx.exercises.forEach(function(ex0){rawSets[sx.id][ex0.id]=ex0.totalSets;});});
   const tdx=pageDate();
   const tdrills=isNopeus?[]:thDrillsToday(tdx,thProg);
-  let thTotal=0;
-  sessions.forEach(function(sx){sx.exercises.forEach(function(ex0){thTotal+=getSets('tho_'+thNs+'_'+sx.id+'_'+ex0.id)*thPerSet(ex0);});});
+  let thTotal=0, thOwn=false;
+  sessions.forEach(function(sx){
+    let t0=0; sx.exercises.forEach(function(ex0){t0+=getSets('tho_'+thNs+'_'+sx.id+'_'+ex0.id)*thPerSet(ex0);});
+    thTotal+=thCredit(thNs,sx.id,t0,tdx); if((get('thcr_'+thNs+'_'+sx.id)||{})[tdx]!==undefined)thOwn=true;
+  });
   tdrills.forEach(function(x0){if(get('thx_done_'+x0.id)===tdx)thTotal+=x0.n||0;});
-  if(!get('thvol_man_'+tdx)&&thTotal>0&&getThrowVolume(tdx)!==thTotal)setThrowVolume(tdx,thTotal);
+  if(!get('thvol_man_'+tdx)&&(thTotal>0||thOwn)&&getThrowVolume(tdx)!==thTotal)setThrowVolume(tdx,thTotal);
   let stepNo=0;
   let h=`<div style="background:${modeBg};border-radius:var(--r);padding:12px 14px;margin-bottom:12px"><div style="font-size:14px;font-weight:700;color:${modeCol}">${modeTitle}</div>${modeDesc?`<div style="font-size:11px;color:${modeCol};opacity:.8;margin-top:3px">${modeDesc}</div>`:''}</div>`;
   const devFocus=get('dev_focus');
